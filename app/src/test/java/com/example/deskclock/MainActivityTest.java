@@ -1,0 +1,88 @@
+package com.example.deskclock;
+
+import android.Manifest;
+import android.app.Dialog;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Looper;
+import android.view.View;
+import android.widget.TextView;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowDialog;
+
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+public class MainActivityTest {
+    @Test public void denyingCoarseLocationKeepsClockAndDoesNotRepeatPrompt() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            var request = shadowOf(activity).getLastRequestedPermission();
+            assertArrayEquals(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, request.requestedPermissions);
+            activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                new int[]{PackageManager.PERMISSION_DENIED});
+            ShadowDialog.getLatestDialog().cancel();
+            TextView hours = activity.findViewById(R.id.hours);
+            assertTrue(hours.length() > 0);
+        }
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertNull(shadowOf(controller.get()).getLastRequestedPermission());
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-rCN-w360dp-h740dp-port-xhdpi")
+    public void portraitKeepsBothWeatherRowsBelowWeekday() {
+        checkLayout(2);
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-rCN-w740dp-h360dp-land-xhdpi")
+    public void landscapeFitsWeatherOnOneRow() {
+        checkLayout(1);
+    }
+
+    private void checkLayout(int expectedLines) {
+        Context app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("MainActivity", 0).edit()
+            .putString("latitude", "31.23").putString("longitude", "121.47").apply();
+        long now = System.currentTimeMillis();
+        String place = "latitude=31.23&longitude=121.47";
+        app.getSharedPreferences("weather", 0).edit()
+            .putString("place", place).putLong("fetched", now).putLong("observed", now)
+            .putFloat("temperature", 26).putFloat("apparent_temperature", 29)
+            .putInt("code", 2).putFloat("wind_mps", 3.1f).putFloat("uv_index", 1.2f).apply();
+        app.getSharedPreferences("air_quality", 0).edit()
+            .putString("place", place).putLong("fetched", now).putLong("observed", now)
+            .putInt("aqi", 42).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(shadowOf(activity).getLastRequestedPermission());
+            TextView footer = activity.findViewById(R.id.sky);
+            View clock = activity.findViewById(R.id.content);
+            assertTrue(footer.getTop() >= clock.getBottom());
+            assertEquals(expectedLines, footer.getLineCount());
+            assertTrue(footer.getText().toString().contains("29°C"));
+            for (int id : new int[]{R.id.hours, R.id.minutes, R.id.seconds, R.id.date, R.id.weekday, R.id.sky}) {
+                TextView label = activity.findViewById(id);
+                assertTrue(label.getText().toString(), label.getLayout().getHeight() <= label.getHeight());
+            }
+            footer.performClick();
+            Dialog dialog = ShadowDialog.getLatestDialog();
+            TextView details = dialog.findViewById(android.R.id.message);
+            assertTrue(details.getText().toString().contains("Open-Meteo"));
+            assertTrue(details.getText().toString().contains("29°C"));
+            dialog.dismiss();
+        }
+    }
+}

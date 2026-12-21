@@ -1,0 +1,107 @@
+package com.example.deskclock;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.junit.After;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import kotlin.Pair;
+import kotlin.Unit;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28, qualifiers = "zh-rCN")
+public class WeatherTest {
+    private static final String PLACE = "latitude=31.23&longitude=121.47";
+    private final Context context = RuntimeEnvironment.getApplication();
+    private final SharedPreferences cache = context.getSharedPreferences("weather", Context.MODE_PRIVATE);
+    private final long now = System.currentTimeMillis() / 1000;
+    private final List<String> requests = new ArrayList<>();
+    private String station = "[]";
+    private String forecast = "";
+    private final Weather weather = new Weather(context, url -> {
+        requests.add(url.toString());
+        return url.toString().equals(Stations.METAR_URL) ? station : forecast;
+    }, () -> Unit.INSTANCE);
+
+    @After public void close() {
+        weather.close();
+    }
+
+    private String model(String apparent) {
+        return "{\"current\":{\"time\":" + now + ",\"temperature_2m\":12.2,\"weather_code\":2,"
+            + "\"wind_speed_10m\":18,\"uv_index\":1.5,\"apparent_temperature\":" + apparent + "}}";
+    }
+
+    private ConditionsText readAndCache() {
+        Pair<Weather.Reading, Long> result = weather.readCurrent(PLACE, 31.23, 121.47);
+        SharedPreferences.Editor editor = cache.edit().putString("place", PLACE)
+            .putLong("observed", result.getSecond()).putLong("fetched", System.currentTimeMillis());
+        weather.save(editor, result.getFirst());
+        editor.apply();
+        return weather.current(31.23, 121.47);
+    }
+
+    @Test public void modelUsesOneForecastRequestAndKeepsNegativeValues() {
+        forecast = model("-2.8");
+        ConditionsText text = readAndCache();
+        assertEquals(2, requests.size()); // One station request and one forecast request.
+        assertTrue(requests.get(1).contains("temperature_2m,apparent_temperature"));
+        assertTrue(text.getHeadline().contains("12°C"));
+        assertTrue(text.getHeadline().contains("体感\u00a0-3°C"));
+        assertTrue(text.getMetrics().get(0).contains("5.0"));
+        assertTrue(text.getDetails().contains("Open-Meteo"));
+    }
+
+    @Test public void stationOverridesOnlyAirTemperatureAndWind() {
+        station = "[{\"icaoId\":\"ZSSS\",\"obsTime\":" + (now - 600) + ",\"temp\":15,\"wspd\":6}]";
+        forecast = model("0");
+        ConditionsText text = readAndCache();
+        assertTrue(text.getHeadline().contains("15°C"));
+        assertTrue(text.getHeadline().contains("体感\u00a00°C"));
+        assertTrue(text.getMetrics().get(0).contains("3.1"));
+        assertTrue(text.getDetails().indexOf("体感") > text.getDetails().indexOf("Open-Meteo"));
+        assertEquals((now - 600) * 1000, cache.getLong("observed", 0));
+        assertEquals(now * 1000, cache.getLong("model_time", 0));
+    }
+
+    @Test public void unavailableModelKeepsStationButClearsPriorEstimate() {
+        station = "[{\"icaoId\":\"ZSSS\",\"obsTime\":" + now + ",\"temp\":21,\"wspd\":8}]";
+        forecast = model("25");
+        readAndCache();
+        forecast = "invalid";
+        ConditionsText text = readAndCache();
+        assertTrue(text.getHeadline().contains("21°C"));
+        assertFalse(text.getHeadline().contains("体感"));
+        assertFalse(text.getDetails().contains("25°C"));
+        assertFalse(text.getDetails().contains("NaN"));
+    }
+
+    @Test public void legacyCacheRefreshesOnceAndMissingValuesStayHidden() {
+        cache.edit().putString("place", PLACE).putFloat("temperature", 9).apply();
+        assertTrue(weather.needsRefresh(cache));
+        assertFalse(weather.current(31.23, 121.47).getHeadline().contains("体感"));
+        forecast = model("null");
+        assertFalse(readAndCache().getHeadline().contains("体感"));
+        assertFalse(weather.needsRefresh(cache));
+    }
+
+    @Test public void staleEstimateIsLabelledAndRestrictedToItsLocation() {
+        forecast = model("17.2");
+        readAndCache();
+        cache.edit().putLong("observed", (now - 3600) * 1000).apply();
+        String headline = weather.current(31.23, 121.47).getHeadline();
+        assertTrue(headline.contains("17°C"));
+        assertTrue(headline.contains("缓存"));
+        assertFalse(weather.current(39.90, 116.40).getHeadline().contains("17°C"));
+    }
+}

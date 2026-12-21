@@ -1,25 +1,43 @@
 package com.example.deskclock
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
+import android.text.Layout
+import android.text.SpannableStringBuilder
 import android.text.format.DateFormat
+import android.text.method.LinkMovementMethod
 import android.util.TypedValue
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.text.buildSpannedString
+import androidx.core.text.color
+import androidx.core.text.scale
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.marginTop
 import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -34,6 +52,18 @@ class MainActivity : Activity() {
     private lateinit var seconds: TextView
     private lateinit var date: TextView
     private lateinit var weekday: TextView
+    private val maxDateSize by lazy { date.textSize }
+
+    private val airQuality by lazy { AirQuality(this) { updateSky(ZonedDateTime.now()) } }
+    private val weather by lazy { Weather(this) { updateSky(ZonedDateTime.now()) } }
+    private lateinit var skyMap: SkyView
+    private var skyLocation: Pair<Double, Double>? = null
+    private lateinit var sky: TextView
+    private var locationDialog: AlertDialog? = null
+
+    private var locating = false
+    private var locationRequest: CancellationSignal? = null
+    private val locationTimeout = Runnable { locationUnavailable() }
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastMinute = -1
@@ -72,6 +102,25 @@ class MainActivity : Activity() {
         date = findViewById(R.id.date)
         weekday = findViewById(R.id.weekday)
 
+        skyMap = findViewById(R.id.sky_map)
+        skyMap.setOnClickListener { toggleDim() }
+        skyMap.setOnLongClickListener { showLocationDialog(); true }
+        sky = findViewById(R.id.sky)
+        sky.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) sky.post {
+                skyLocation?.let { (lat, lon) -> showWeather(lat, lon) }
+            }
+        }
+        content.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) content.post { fitTimeSize() }
+        }
+        sky.setOnClickListener {
+            if (locating) showLocationDialog()
+            else if (skyLocation != null) showConditions()
+            else requestPhoneLocation()
+        }
+        sky.setOnLongClickListener { showLocationDialog(); true }
+
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
@@ -80,10 +129,32 @@ class MainActivity : Activity() {
         applyDim()
 
         buildFormatters()
+        val prefs = getPreferences(MODE_PRIVATE)
+        locating = savedInstanceState?.getBoolean("locating") == true
+        if (!prefs.contains("latitude") && !prefs.getBoolean("askedLocation", false)) {
+            requestPhoneLocation()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (locating && hasLocationPermission()) startLocationFix()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("locating", locating)
+    }
+
+    override fun onStop() {
+        cancelLocationFix()
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        airQuality.active = true
+        weather.active = true
         hideSystemBars()
         registerReceiver(timeChangedReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -99,6 +170,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        airQuality.active = false
+        weather.active = false
         super.onPause()
         handler.removeCallbacks(ticker)
         unregisterReceiver(timeChangedReceiver)
@@ -117,7 +190,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateClock() {
-        val now = LocalDateTime.now()
+        val now = ZonedDateTime.now()
         val is24h = DateFormat.is24HourFormat(this)
 
         val hour = if (is24h) now.hour else (now.hour % 12).let { if (it == 0) 12 else it }
@@ -131,19 +204,216 @@ class MainActivity : Activity() {
 
         if (now.minute != lastMinute) {
             lastMinute = now.minute
-            date.text = now.format(dateFormatter)
-            weekday.text = now.format(weekdayFormatter)
+            val today = now.format(dateFormatter)
+            if (date.text.toString() != today) {
+                date.text = today
+                weekday.text = now.format(weekdayFormatter)
+                content.post { fitTimeSize() }
+            }
+            updateSky(now)
             shiftForBurnIn()
+        } else {
+            skyLocation?.let { (lat, lon) -> skyMap.update(now, lat, lon) }
         }
+    }
+
+    private fun updateSky(now: ZonedDateTime) {
+        val prefs = getPreferences(MODE_PRIVATE)
+        val lat = prefs.getString("latitude", null)?.toDoubleOrNull()
+        val lon = prefs.getString("longitude", null)?.toDoubleOrNull()
+        val visible = !locating && lat != null && lon != null
+        val visibility = if (visible) View.VISIBLE else View.GONE
+        skyMap.visibility = visibility
+        skyLocation = null
+        if (locating) {
+            sky.setText(R.string.locating)
+            return
+        }
+        if (lat == null || lon == null) {
+            sky.setText(R.string.set_location)
+            return
+        }
+        skyLocation = lat to lon
+        skyMap.update(now, lat, lon)
+        showWeather(lat, lon)
+    }
+
+    private fun showWeather(lat: Double, lon: Double) {
+        val forecast = weather.current(lat, lon)
+        val air = airQuality.current(lat, lon)
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val text = SpannableStringBuilder()
+        text.color(getColor(R.color.time)) { scale(1.25f) { append(forecast.headline) } }
+        val split = text.length
+        text.append("\u2003\u2003").append((forecast.metrics + air.headline).joinToString("  ·  "))
+        if (!landscape || (sky.width > 0 && Layout.getDesiredWidth(text, sky.paint) > sky.width)) {
+            text.replace(split, split + 2, "\n")
+        }
+        sky.text = text
+    }
+
+    private fun showConditions() {
+        val (lat, lon) = skyLocation ?: return
+        val message = buildSpannedString {
+            append(weather.current(lat, lon).details)
+            append("\n\n")
+            append(airQuality.current(lat, lon).details)
+            append("\n\n")
+            append(getText(R.string.weather_credit))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.conditions_details)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        dialog.findViewById<TextView>(android.R.id.message)?.movementMethod =
+            LinkMovementMethod.getInstance()
+    }
+
+    private fun hasLocationPermission() =
+        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestPhoneLocation() {
+        locating = true
+        updateSky(ZonedDateTime.now())
+        getPreferences(MODE_PRIVATE).edit().putBoolean("askedLocation", true).apply()
+        if (hasLocationPermission()) {
+            startLocationFix()
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION_PERMISSION_REQUEST)
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code != LOCATION_PERMISSION_REQUEST || !locating) return
+        if (hasLocationPermission()) startLocationFix() else locationUnavailable()
+    }
+
+    private fun startLocationFix() {
+        if (locationRequest != null) return
+        val manager = getSystemService(LocationManager::class.java)
+        try {
+            val provider = when {
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                Build.VERSION.SDK_INT >= 31 && manager.isProviderEnabled(LocationManager.FUSED_PROVIDER) ->
+                    LocationManager.FUSED_PROVIDER
+                else -> return locationUnavailable()
+            }
+            val request = CancellationSignal()
+            locationRequest = request
+            handler.postDelayed(locationTimeout, 30_000)
+            LocationManagerCompat.getCurrentLocation(manager, provider, request,
+                ContextCompat.getMainExecutor(this)) { fix ->
+                if (request !== locationRequest) return@getCurrentLocation
+                if (fix != null) saveLocation(fix.latitude, fix.longitude) else locationUnavailable()
+            }
+        } catch (_: SecurityException) {
+            locationUnavailable()
+        } catch (_: IllegalArgumentException) {
+            locationUnavailable()
+        }
+    }
+
+    private fun cancelLocationFix() {
+        val request = locationRequest
+        locationRequest = null
+        handler.removeCallbacks(locationTimeout)
+        request?.cancel()
+    }
+
+    private fun saveLocation(lat: Double, lon: Double) {
+        locating = false
+        cancelLocationFix()
+        getPreferences(MODE_PRIVATE).edit().putString("latitude", lat.toString())
+            .putString("longitude", lon.toString()).apply()
+        updateSky(ZonedDateTime.now())
+    }
+
+    private fun locationUnavailable() {
+        showLocationDialog(R.string.location_unavailable)
+    }
+
+    private fun showLocationDialog(message: Int? = null) {
+        locating = false
+        cancelLocationFix()
+        updateSky(ZonedDateTime.now())
+        if (locationDialog != null) return
+        val prefs = getPreferences(MODE_PRIVATE)
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val inset = (24 * resources.displayMetrics.density).toInt()
+            setPadding(inset, 0, inset, 0)
+        }
+        fun coordinate(key: String, hintId: Int) = EditText(this).apply {
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                InputType.TYPE_NUMBER_FLAG_SIGNED
+            setHint(hintId)
+            setText(prefs.getString(key, ""))
+            fields.addView(this)
+        }
+        val latitude = coordinate("latitude", R.string.latitude)
+        val longitude = coordinate("longitude", R.string.longitude)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.location)
+            .apply { if (message != null) setMessage(message) }
+            .setView(fields)
+            .setNeutralButton(R.string.use_phone_location, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        locationDialog = dialog
+        dialog.setOnDismissListener { if (locationDialog === dialog) locationDialog = null }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            locationDialog = null
+            dialog.dismiss()
+            requestPhoneLocation()
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            fun read(field: EditText, limit: Double): Double? {
+                val value = field.text.toString().trim().replace(',', '.').toDoubleOrNull()
+                if (value != null && value in -limit..limit) return value
+                field.error = field.hint
+                field.requestFocus()
+                return null
+            }
+            val lat = read(latitude, 90.0) ?: return@setOnClickListener
+            val lon = read(longitude, 180.0) ?: return@setOnClickListener
+            saveLocation(lat, lon)
+            dialog.dismiss()
+        }
+    }
+
+    override fun onDestroy() {
+        locationDialog?.dismiss()
+        airQuality.close()
+        weather.close()
+        super.onDestroy()
     }
 
     // 按屏幕可用宽高算出时间数字能用的最大字号
     private fun fitTimeSize() {
         val availW = (content.width - content.paddingLeft - content.paddingRight).toFloat()
-        val availH = root.height.toFloat()
+        val availH = content.height.toFloat()
         if (availW <= 0 || availH <= 0) return
 
         val dp = resources.displayMetrics.density
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // 日期的长度随语言和月份变化。按实际文字测量，避免大号数字挤掉星期。
+        fun widthPerPixel(label: TextView) = Layout.getDesiredWidth(label.text, label.paint) / label.textSize
+        val dateWidth = widthPerPixel(date)
+        val dayWidth = widthPerPixel(weekday)
+        val dateSize = if (landscape) (availW - 32 * dp) / (dateWidth + dayWidth)
+            else availW / maxOf(dateWidth, dayWidth)
+        fun labelHeight(label: TextView): Int {
+            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, dateSize.coerceIn(1f, maxDateSize))
+            label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            return label.measuredHeight + label.marginTop
+        }
+        val dateHeight = labelHeight(date)
+        val dayHeight = labelHeight(weekday)
         val probe = 100f
         val paint = android.graphics.Paint(hours.paint).apply { textSize = probe }
         val lineHeight = paint.fontMetrics.let { it.descent - it.ascent } / probe
@@ -152,22 +422,22 @@ class MainActivity : Activity() {
 
         val size: Float
         val secondsSize: Float
-        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        if (landscape) {
             // 一行：HH:MM + 秒（秒字号为时间的 0.25）
             val secondsPaint = android.graphics.Paint(seconds.paint).apply { textSize = probe }
             val unitWidth = (paint.measureText("00:00") +
                 0.25f * secondsPaint.measureText(secondsSample)) / probe
             val byWidth = (availW * 0.95f - 16 * dp) / unitWidth
-            val byHeight = (availH * 0.88f - 60 * dp) / lineHeight
-            size = minOf(byWidth, byHeight)
+            val byHeight = (availH - maxOf(dateHeight, dayHeight) - 8 * dp) / lineHeight
+            size = minOf(byWidth, byHeight).coerceAtLeast(1f)
             secondsSize = size * 0.25f
         } else {
-            // 两行：HH / MM，两行之间往回收 0.22 倍字号，下面还有秒、日期、星期
+            // 两行：HH / MM，下面还有秒、日期、星期
             val byWidth = availW * 0.92f / (paint.measureText("00") / probe)
-            val byHeight = (availH * 0.9f - 140 * dp) / (lineHeight * 2.18f - 0.22f)
-            size = minOf(byWidth, byHeight)
+            val secondsHeight = seconds.paint.fontMetrics.let { (it.bottom - it.top) / seconds.textSize }
+            val byHeight = (availH - dateHeight - dayHeight - 8 * dp) / (lineHeight * 2 + secondsHeight * 0.18f)
+            size = minOf(byWidth, byHeight).coerceAtLeast(1f)
             secondsSize = size * 0.18f
-            (minutes.layoutParams as ViewGroup.MarginLayoutParams).topMargin = (-0.22f * size).toInt()
         }
 
         hours.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
@@ -182,6 +452,10 @@ class MainActivity : Activity() {
         val range = resources.displayMetrics.density * 8
         content.translationX = Random.nextFloat() * 2 * range - range
         content.translationY = Random.nextFloat() * 2 * range - range
+        sky.translationX = content.translationX
+        sky.translationY = content.translationY
+        skyMap.translationX = content.translationX
+        skyMap.translationY = content.translationY
     }
 
     private fun toggleDim() {
@@ -192,7 +466,7 @@ class MainActivity : Activity() {
 
     private fun applyDim() {
         val dim = getPreferences(Context.MODE_PRIVATE).getBoolean(KEY_DIM, false)
-        content.alpha = if (dim) 0.4f else 1f
+        root.alpha = if (dim) 0.4f else 1f
         window.attributes = window.attributes.apply {
             screenBrightness = if (dim) 0.02f
             else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -208,6 +482,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val LOCATION_PERMISSION_REQUEST = 1
         private const val KEY_DIM = "dim"
     }
 }

@@ -1,0 +1,7 @@
+<resources>
+    <string name="air_loading">正在获取空气质量…</string>
+    <string name="air_unavailable">空气质量暂不可用</string>
+    <string name="air_summary">美标 AQI %1$d（估算）</string>
+    <string name="air_data_time">%1$s（%2$s 数据）</string>
+    <string name="station_aqi">%1$s %2$.0f km · 国标 AQI %3$d</string>
+</resources>

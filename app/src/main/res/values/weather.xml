@@ -1,0 +1,29 @@
+<resources>
+    <string name="feels_like">Feels like\u00a0%1$d°C</string>
+    <string name="weather_cached">%1$s (cached %2$s)</string>
+    <string name="weather_loading">Getting weather…</string>
+    <string name="weather_unavailable">Weather unavailable</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_mostly_clear">Mostly clear</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_overcast">Overcast</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_drizzle">Drizzle</string>
+    <string name="weather_freezing_rain">Freezing rain</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_showers">Showers</string>
+    <string name="weather_snow_showers">Snow showers</string>
+    <string name="weather_storm">Thunderstorms</string>
+    <string name="weather_unknown">Weather</string>
+    <string name="weather_wind">Wind\u00a0%1$.1f\u00a0m/s</string>
+    <string name="station_weather">Hongqiao observations · %1$.0f km away · %2$s</string>
+    <string name="model_weather">Open-Meteo estimates</string>
+    <string name="weather_credit" translatable="false"><a href="https://open-meteo.com/">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></string>
+    <string name="conditions_details">Weather and air quality</string>
+    <string name="short_cached">%1$s (cached)</string>
+    <string name="short_us_aqi">US AQI %1$d</string>
+    <string name="short_cn_aqi">CN AQI %1$d</string>
+    <string name="short_temperature">%1$d°C</string>
+    <string name="short_uv">UV\u00a0%1$.1f</string>
+</resources>

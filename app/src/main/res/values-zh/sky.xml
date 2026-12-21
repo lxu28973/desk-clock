@@ -1,0 +1,11 @@
+<resources>
+    <string name="set_location">点此设置观测地点，显示日出日落</string>
+    <string name="location">观测地点</string>
+    <string name="latitude">纬度（−90 至 90，北纬为正）</string>
+    <string name="longitude">经度（−180 至 180，东经为正）</string>
+    <string name="locating">正在定位… 点此手动设置</string>
+    <string name="use_phone_location">手机定位</string>
+    <string name="location_unavailable">未能取得手机位置。可以重试，或手动输入经纬度。</string>
+    <string name="sunrise">日出 %1$s</string>
+    <string name="sunset">日落 %1$s</string>
+</resources>

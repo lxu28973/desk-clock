@@ -1,0 +1,11 @@
+<resources>
+    <string name="set_location">Tap to set location for sunrise and sunset</string>
+    <string name="location">Observer location</string>
+    <string name="latitude">Latitude (−90 to 90, north positive)</string>
+    <string name="longitude">Longitude (−180 to 180, east positive)</string>
+    <string name="locating">Getting location… Tap for manual entry</string>
+    <string name="use_phone_location">Use phone location</string>
+    <string name="location_unavailable">Could not get your location. Retry or enter coordinates below.</string>
+    <string name="sunrise">Sunrise %1$s</string>
+    <string name="sunset">Sunset %1$s</string>
+</resources>
