@@ -1,81 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:keepScreenOn="true">
+    android:keepScreenOn="true"
+    android:orientation="vertical">
 
     <com.example.deskclock.SkyView
         android:id="@+id/sky_map"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="@dimen/sun_height"
+        android:paddingHorizontal="@dimen/edge_space"
+        android:paddingTop="8dp"
         android:visibility="gone" />
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingTop="34dp">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingHorizontal="@dimen/edge_space">
 
-        <LinearLayout
-            android:id="@+id/content"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingHorizontal="24dp">
+        <include layout="@layout/clock_digits" />
+    </FrameLayout>
 
-            <TextView
-                android:id="@+id/hours"
-                style="@style/ClockDigits"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textSize="200dp" />
+    <LinearLayout
+        android:id="@+id/date_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/edge_space">
 
-            <TextView
-                android:id="@+id/minutes"
-                style="@style/ClockDigits"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textSize="200dp" />
-
-            <TextView
-                android:id="@+id/seconds"
-                style="@style/ClockSecondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/accent"
-                android:textSize="40dp" />
-
-            <TextView
-                android:id="@+id/date"
-                style="@style/ClockSecondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:textSize="34dp" />
-
-            <TextView
-                android:id="@+id/weekday"
-                style="@style/ClockSecondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textSize="34dp" />
-        </LinearLayout>
         <TextView
-            android:id="@+id/sky"
-            android:layout_width="match_parent"
+            android:id="@+id/date"
+            style="@style/ClockSecondary"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:layout_marginHorizontal="18dp"
-            android:layout_marginBottom="10dp"
-            android:breakStrategy="balanced"
-            android:lineSpacingExtra="3dp"
-            android:gravity="center"
-            android:textColor="@color/secondary"
-            android:textSize="14sp" />
+            android:textSize="@dimen/date_size" />
+
+        <TextView
+            android:id="@+id/weekday"
+            style="@style/ClockSecondary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:textSize="@dimen/date_size" />
     </LinearLayout>
-</FrameLayout>
+
+    <TextView
+        android:id="@+id/sky"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="10dp"
+        android:paddingVertical="6dp"
+        android:breakStrategy="balanced"
+        android:lineSpacingExtra="4dp"
+        android:gravity="center"
+        android:textColor="@color/secondary"
+        android:textSize="15sp" />
+</LinearLayout>

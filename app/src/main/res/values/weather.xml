@@ -1,5 +1,5 @@
 <resources>
-    <string name="feels_like">Feels like\u00a0%1$d°C</string>
+    <string name="feels_like">Feels\u00a0like\u00a0%1$d°C</string>
     <string name="weather_cached">%1$s (cached %2$s)</string>
     <string name="weather_loading">Getting weather…</string>
     <string name="weather_unavailable">Weather unavailable</string>

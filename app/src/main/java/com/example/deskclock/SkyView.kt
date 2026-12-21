@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.text.format.DateFormat
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import org.shredzone.commons.suncalc.SunPosition
 import org.shredzone.commons.suncalc.SunTimes
@@ -16,6 +17,14 @@ import java.util.Date
 class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val labelSize = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP, 15f, resources.displayMetrics
+    )
+    private val gold = context.getColor(R.color.accent)
+    private val track = context.getColor(R.color.sun_track)
+    private val horizon = context.getColor(R.color.horizon)
+    private val halo = context.getColor(R.color.sun_halo)
+    private val core = context.getColor(R.color.sun_core)
     private val curve = Path()
     private val altitudes = FloatArray(97)
     private var start: ZonedDateTime? = null
@@ -24,15 +33,18 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private var daySeconds = 86400L
     private var progress = 0f
     private var altitude = 0f
+    private var use24h = false
     private var riseLabel = ""
     private var setLabel = ""
 
     fun update(now: ZonedDateTime, latitude: Double, longitude: Double) {
         val midnight = now.toLocalDate().atStartOfDay(now.zone)
-        if (midnight != start || lat != latitude || lon != longitude) {
+        val is24h = DateFormat.is24HourFormat(context)
+        if (midnight != start || lat != latitude || lon != longitude || is24h != use24h) {
             start = midnight
             lat = latitude
             lon = longitude
+            use24h = is24h
             val tomorrow = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
             val duration = Duration.between(midnight, tomorrow)
             daySeconds = duration.seconds
@@ -58,38 +70,54 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (start == null) return
-        val inset = 20 * dp
-        fun x(fraction: Float) = inset + (width - 2 * inset) * fraction
-        val horizon = height * 0.41f
-        fun y(angle: Float) = horizon - height * 0.34f * angle / 90f
+        val mid = (height + paddingTop - paddingBottom) * 0.5f
+        val available = (width - paddingLeft - paddingRight).toFloat()
+        if (available <= 0f) return
+
+        // 两侧等宽，长时间格式先缩小标签，极窄时优先保留日出日落时间。
+        paint.textSize = minOf(labelSize, 18 * dp)
+        val natural = maxOf(paint.measureText(riseLabel), paint.measureText(setLabel))
+        val labelWidth = if (available >= 264 * dp) (available - 96 * dp) / 2 else available / 2 - 4 * dp
+        paint.textSize *= minOf(1f, labelWidth.coerceAtLeast(1f) / natural)
+        val baseline = mid - (paint.ascent() + paint.descent()) / 2
+        paint.style = Paint.Style.FILL
+        paint.color = gold
+        paint.textAlign = Paint.Align.LEFT
+        canvas.drawText(riseLabel, paddingLeft.toFloat(), baseline, paint)
+        paint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(setLabel, (width - paddingRight).toFloat(), baseline, paint)
+
+        val labelEnd = maxOf(paint.measureText(riseLabel), paint.measureText(setLabel))
+        val inset = labelEnd + minOf(16 * dp, (available / 2 - labelEnd) / 4)
+        val span = available - 2 * inset
+        if (span < 56 * dp) return
+        val left = paddingLeft + inset
+        val amplitude = (height - paddingTop - paddingBottom) / 2f - 8 * dp
+        fun x(fraction: Float) = left + span * fraction
+        fun y(angle: Float) = mid - amplitude * angle / 90f
 
         paint.strokeWidth = dp
-        paint.color = 0xff383025.toInt()
-        canvas.drawLine(inset, horizon, width - inset, horizon, paint)
+        paint.color = horizon
+        canvas.drawLine(left, mid, left + span, mid, paint)
         curve.rewind()
-        curve.moveTo(x(0f), y(altitudes.first()))
+        curve.moveTo(left, y(altitudes.first()))
         for (i in 1..altitudes.lastIndex) {
             curve.lineTo(x(i.toFloat() / altitudes.lastIndex), y(altitudes[i]))
         }
-        paint.color = 0xff55402b.toInt()
         paint.style = Paint.Style.STROKE
+        paint.color = track
+        paint.strokeWidth = 1.25f * dp
         canvas.drawPath(curve, paint)
-        paint.style = Paint.Style.FILL
-
+        // 地平线上方只点亮已经过的白昼，圆点标记当前太阳位置。
         canvas.save()
-        canvas.translate(x(progress), y(altitude))
-        paint.color = if (altitude >= 0) 0xffe5a74d.toInt() else 0xff705538.toInt()
-        canvas.drawCircle(0f, 0f, 5 * dp, paint)
-        repeat(8) {
-            canvas.drawLine(0f, 7 * dp, 0f, 10 * dp, paint)
-            canvas.rotate(45f)
-        }
+        canvas.clipRect(left, 0f, x(progress), mid)
+        paint.color = gold
+        canvas.drawPath(curve, paint)
         canvas.restore()
-        paint.textSize = 14 * dp
-        paint.color = 0xffc4ac88.toInt()
-        paint.textAlign = Paint.Align.LEFT
-        canvas.drawText(riseLabel, inset, 25 * dp, paint)
-        paint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(setLabel, width - inset, 25 * dp, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = halo
+        canvas.drawCircle(x(progress), y(altitude), 8f * dp, paint)
+        paint.color = core
+        canvas.drawCircle(x(progress), y(altitude), 4f * dp, paint)
     }
 }

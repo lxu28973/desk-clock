@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +20,8 @@ import android.os.SystemClock
 import android.text.InputType
 import android.text.Layout
 import android.text.SpannableStringBuilder
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.text.format.DateFormat
 import android.text.method.LinkMovementMethod
 import android.util.TypedValue
@@ -35,24 +38,27 @@ import androidx.core.text.scale
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.marginTop
-import java.time.LocalDateTime
+import androidx.core.view.marginStart
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import kotlin.random.Random
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class MainActivity : Activity() {
 
     private lateinit var root: View
+    private lateinit var dateRow: View
     private lateinit var content: View
     private lateinit var hours: TextView
     private lateinit var minutes: TextView
     private lateinit var seconds: TextView
     private lateinit var date: TextView
     private lateinit var weekday: TextView
-    private val maxDateSize by lazy { date.textSize }
+    private var use24h = true
 
     private val airQuality by lazy { AirQuality(this) { updateSky(ZonedDateTime.now()) } }
     private val weather by lazy { Weather(this) { updateSky(ZonedDateTime.now()) } }
@@ -71,6 +77,8 @@ class MainActivity : Activity() {
     private lateinit var dateFormatter: DateTimeFormatter
     private lateinit var weekdayFormatter: DateTimeFormatter
     private lateinit var amPmFormatter: DateTimeFormatter
+    private lateinit var twoDigits: Array<String>
+    private var dayPeriod = ""
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -95,6 +103,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
 
         root = findViewById(R.id.root)
+        dateRow = findViewById(R.id.date_row)
         content = findViewById(R.id.content)
         hours = findViewById(R.id.hours)
         minutes = findViewById(R.id.minutes)
@@ -110,6 +119,9 @@ class MainActivity : Activity() {
             if (r - l != oldR - oldL) sky.post {
                 skyLocation?.let { (lat, lon) -> showWeather(lat, lon) }
             }
+        }
+        dateRow.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) dateRow.post { fitDateSize() }
         }
         content.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) content.post { fitTimeSize() }
@@ -184,37 +196,37 @@ class MainActivity : Activity() {
 
     private fun buildFormatters() {
         val locale = Locale.getDefault()
+        if (::dateFormatter.isInitialized && dateFormatter.locale == locale) return
         dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)
         weekdayFormatter = DateTimeFormatter.ofPattern("EEEE", locale)
         amPmFormatter = DateTimeFormatter.ofPattern("a", locale)
+        twoDigits = Array(60) { "%02d".format(locale, it) }
     }
 
     private fun updateClock() {
         val now = ZonedDateTime.now()
-        val is24h = DateFormat.is24HourFormat(this)
-
-        val hour = if (is24h) now.hour else (now.hour % 12).let { if (it == 0) 12 else it }
-        hours.text = if (is24h) "%02d".format(hour) else hour.toString()
-        minutes.text = "%02d".format(now.minute)
-        seconds.text = if (is24h) {
-            "%02d".format(now.second)
-        } else {
-            "%02d  %s".format(now.second, now.format(amPmFormatter))
-        }
-
         if (now.minute != lastMinute) {
             lastMinute = now.minute
+            val is24h = DateFormat.is24HourFormat(this)
+            if (is24h != use24h) {
+                use24h = is24h
+                content.post { fitTimeSize() }
+            }
+            val hour = if (is24h) now.hour else (now.hour + 11) % 12 + 1
+            hours.text = if (is24h) twoDigits[hour] else "%d".format(hour)
+            minutes.text = twoDigits[now.minute]
+            dayPeriod = if (is24h) "" else now.format(amPmFormatter)
             val today = now.format(dateFormatter)
             if (date.text.toString() != today) {
                 date.text = today
                 weekday.text = now.format(weekdayFormatter)
-                content.post { fitTimeSize() }
+                dateRow.post { fitDateSize() }
             }
             updateSky(now)
-            shiftForBurnIn()
-        } else {
-            skyLocation?.let { (lat, lon) -> skyMap.update(now, lat, lon) }
+            shiftForBurnIn(now.toEpochSecond() / 60)
         }
+        val second = twoDigits[now.second]
+        seconds.text = if (use24h) second else "$second  $dayPeriod"
     }
 
     private fun updateSky(now: ZonedDateTime) {
@@ -243,11 +255,17 @@ class MainActivity : Activity() {
         val air = airQuality.current(lat, lon)
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val text = SpannableStringBuilder()
-        text.color(getColor(R.color.time)) { scale(1.25f) { append(forecast.headline) } }
-        val split = text.length
-        text.append("\u2003\u2003").append((forecast.metrics + air.headline).joinToString("  ·  "))
-        if (!landscape || (sky.width > 0 && Layout.getDesiredWidth(text, sky.paint) > sky.width)) {
-            text.replace(split, split + 2, "\n")
+        text.color(getColor(R.color.time)) { scale(1.20f) { append(forecast.headline) } }
+        val separator = "  ·  "
+        val metrics = (forecast.metrics + air.headline).joinToString(separator)
+        if (sky.width > 0 && forecast.metrics.isNotEmpty() && Layout.getDesiredWidth(metrics, sky.paint) > sky.width) {
+            text.append("\n").append(forecast.metrics.joinToString(separator)).append("\n").append(air.headline)
+        } else {
+            val split = text.length
+            text.append("\u2003\u2003").append(metrics)
+            if (!landscape || (sky.width > 0 && Layout.getDesiredWidth(text, sky.paint) > sky.width)) {
+                text.replace(split, split + 2, "\n")
+            }
         }
         sky.text = text
     }
@@ -393,69 +411,73 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    // 按屏幕可用宽高算出时间数字能用的最大字号
-    private fun fitTimeSize() {
-        val availW = (content.width - content.paddingLeft - content.paddingRight).toFloat()
-        val availH = content.height.toFloat()
-        if (availW <= 0 || availH <= 0) return
-
-        val dp = resources.displayMetrics.density
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // 日期的长度随语言和月份变化。按实际文字测量，避免大号数字挤掉星期。
-        fun widthPerPixel(label: TextView) = Layout.getDesiredWidth(label.text, label.paint) / label.textSize
-        val dateWidth = widthPerPixel(date)
-        val dayWidth = widthPerPixel(weekday)
-        val dateSize = if (landscape) (availW - 32 * dp) / (dateWidth + dayWidth)
-            else availW / maxOf(dateWidth, dayWidth)
-        fun labelHeight(label: TextView): Int {
-            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, dateSize.coerceIn(1f, maxDateSize))
-            label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            return label.measuredHeight + label.marginTop
-        }
-        val dateHeight = labelHeight(date)
-        val dayHeight = labelHeight(weekday)
-        val probe = 100f
-        val paint = android.graphics.Paint(hours.paint).apply { textSize = probe }
-        val lineHeight = paint.fontMetrics.let { it.descent - it.ascent } / probe
-        val secondsSample = if (DateFormat.is24HourFormat(this)) "00"
-        else "00  " + LocalDateTime.now().format(amPmFormatter)
-
-        val size: Float
-        val secondsSize: Float
-        if (landscape) {
-            // 一行：HH:MM + 秒（秒字号为时间的 0.25）
-            val secondsPaint = android.graphics.Paint(seconds.paint).apply { textSize = probe }
-            val unitWidth = (paint.measureText("00:00") +
-                0.25f * secondsPaint.measureText(secondsSample)) / probe
-            val byWidth = (availW * 0.95f - 16 * dp) / unitWidth
-            val byHeight = (availH - maxOf(dateHeight, dayHeight) - 8 * dp) / lineHeight
-            size = minOf(byWidth, byHeight).coerceAtLeast(1f)
-            secondsSize = size * 0.25f
-        } else {
-            // 两行：HH / MM，下面还有秒、日期、星期
-            val byWidth = availW * 0.92f / (paint.measureText("00") / probe)
-            val secondsHeight = seconds.paint.fontMetrics.let { (it.bottom - it.top) / seconds.textSize }
-            val byHeight = (availH - dateHeight - dayHeight - 8 * dp) / (lineHeight * 2 + secondsHeight * 0.18f)
-            size = minOf(byWidth, byHeight).coerceAtLeast(1f)
-            secondsSize = size * 0.18f
-        }
-
-        hours.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        minutes.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        findViewById<TextView>(R.id.colon)?.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        seconds.setTextSize(TypedValue.COMPLEX_UNIT_PX, secondsSize)
-        minutes.requestLayout()
+    private fun fitDateSize() {
+        val width = dateRow.width - dateRow.paddingLeft - dateRow.paddingRight - weekday.marginStart
+        if (width <= 0 || date.text.isEmpty()) return
+        val maxSize = resources.getDimension(R.dimen.date_size)
+        val paint = TextPaint(date.paint).apply { textSize = maxSize }
+        val natural = Layout.getDesiredWidth(date.text, paint) + Layout.getDesiredWidth(weekday.text, paint)
+        val size = minOf(maxSize, maxSize * (width - 2) / natural).coerceAtLeast(1f)
+        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        weekday.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
-    // AMOLED 屏长时间显示静态画面会烧屏，每分钟把内容随机挪动几个像素
-    private fun shiftForBurnIn() {
-        val range = resources.displayMetrics.density * 8
-        content.translationX = Random.nextFloat() * 2 * range - range
-        content.translationY = Random.nextFloat() * 2 * range - range
-        sky.translationX = content.translationX
-        sky.translationY = content.translationY
-        skyMap.translationX = content.translationX
-        skyMap.translationY = content.translationY
+    // 日出日落、日期、天气各自占用实际高度，数字只使用中间的剩余空间。
+    private fun fitTimeSize() {
+        val availW = (content.width - content.paddingLeft - content.paddingRight).toFloat()
+        val availH = content.height.toFloat() - 4 * resources.displayMetrics.density
+        if (availW <= 0 || availH <= 0) return
+
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val ratio = if (landscape) 0.24f else 0.18f
+        val probe = 100f
+        val paint = TextPaint(hours.paint).apply { textSize = probe }
+        val line = (paint.descent() - paint.ascent()) / probe
+        val pair = twoDigits[0]
+        val digitsWidth = paint.measureText(if (landscape) "$pair:$pair" else pair) / probe
+        val suffix = if (use24h) pair else {
+            val markers = java.text.DateFormatSymbols.getInstance().amPmStrings
+            "$pair  " + markers.maxBy { paint.measureText(it) }
+        }
+        val secondsWidth = paint.measureText(suffix) * ratio / probe
+        val byWidth = if (landscape) {
+            (availW - seconds.marginStart) / (digitsWidth + secondsWidth)
+        } else availW / maxOf(digitsWidth, secondsWidth)
+        // “上午/下午”可能用到更高的中文字体，按系统实际行高预留空间。
+        val byHeight = if (landscape) availH / line else {
+            val secondsLine = StaticLayout.Builder.obtain(suffix, 0, suffix.length, paint,
+                ceil(paint.measureText(suffix)).toInt()).setIncludePad(false).apply {
+                if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true)
+            }.build().height / probe
+            availH / (2 * line + ratio * secondsLine)
+        }
+        val size = minOf(byWidth * 0.97f, byHeight).coerceAtLeast(1f)
+        hours.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        minutes.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        seconds.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * ratio)
+        // 固定秒数所占的宽度，换秒时无需重新排列整个表盘。
+        seconds.setWidth(ceil(Layout.getDesiredWidth(suffix, seconds.paint)).toInt() + 1)
+        if (landscape) {
+            // 字体里的冒号通常偏下，按字形的实际边界与数字居中。
+            val colon = findViewById<TextView>(R.id.colon)
+            colon.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            val bounds = Rect()
+            hours.paint.getTextBounds(pair, 0, pair.length, bounds)
+            val center = bounds.centerY()
+            colon.paint.getTextBounds(":", 0, 1, bounds)
+            colon.translationY = (center - bounds.centerY()).toFloat()
+        } else {
+            // 收紧两行大数字之间的留白，给秒数和日期多留一点间隔。
+            minutes.translationY = -0.14f * size
+            seconds.translationY = minutes.translationY
+        }
+    }
+
+    // 整个表盘每分钟移动一点，横纵使用不同周期，避免静止和明显跳动。
+    private fun shiftForBurnIn(minute: Long) {
+        val range = resources.displayMetrics.density * 6
+        fun offset(period: Int) = (range * sin(2 * PI * (minute % period) / period)).roundToInt()
+        root.scrollTo(offset(23), offset(29))
     }
 
     private fun toggleDim() {

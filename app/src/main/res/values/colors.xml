@@ -1,6 +1,11 @@
 <resources>
     <color name="bg">#000000</color>
-    <color name="time">#FFFFFF</color>
-    <color name="secondary">#B3FFFFFF</color>
-    <color name="accent">#FF8A65</color>
+    <color name="dialog_background">#1A1917</color>
+    <color name="time">#F7F5EF</color>
+    <color name="secondary">#B6B5B0</color>
+    <color name="accent">#EBC283</color>
+    <color name="sun_track">#514432</color>
+    <color name="horizon">#36342E</color>
+    <color name="sun_halo">#2BEBC283</color>
+    <color name="sun_core">#FFDA95</color>
 </resources>

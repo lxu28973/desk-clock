@@ -1,7 +1,6 @@
 <resources>
     <string name="air_loading">Getting air quality…</string>
     <string name="air_unavailable">Air quality unavailable</string>
-    <string name="air_summary">US AQI %1$d (model)</string>
-    <string name="air_data_time">%1$s (%2$s data)</string>
-    <string name="station_aqi">%1$s %2$.0f km · CN AQI %3$d</string>
+    <string name="air_summary">Open-Meteo estimates · %1$s\nUS AQI %2$d</string>
+    <string name="station_aqi">%1$s · %2$.0f km away · %3$s\nCN AQI %4$d</string>
 </resources>

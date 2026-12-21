@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="sun_height">54dp</dimen>
+    <dimen name="edge_space">32dp</dimen>
+    <dimen name="date_size">23sp</dimen>
+</resources>

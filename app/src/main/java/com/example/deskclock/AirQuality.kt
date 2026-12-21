@@ -39,9 +39,9 @@ internal class AirQuality(context: Context, changed: () -> Unit) : LocalConditio
         val aqi = prefs.getInt("aqi", prefs.getInt("us_aqi", 0))
         val station = prefs.getString("station", null)
         val label = if (station == null) R.string.short_us_aqi else R.string.short_cn_aqi
-        val source = if (station == null) context.getString(R.string.air_summary, aqi)
-        else context.getString(R.string.station_aqi, station, prefs.getFloat("km", 0f), aqi)
         val time = DateFormat.getTimeFormat(context).format(Date(observed))
-        return ConditionsText(context.getString(label, aqi), context.getString(R.string.air_data_time, source, time))
+        val details = if (station == null) context.getString(R.string.air_summary, time, aqi)
+        else context.getString(R.string.station_aqi, station, prefs.getFloat("km", 0f), time, aqi)
+        return ConditionsText(context.getString(label, aqi), details)
     }
 }
