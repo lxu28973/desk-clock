@@ -14,7 +14,7 @@
         android:id="@+id/minutes"
         style="@style/ClockDigits" />
 
-    <TextView
+    <com.example.deskclock.SecondsView
         android:id="@+id/seconds"
         style="@style/ClockSeconds" />
 </LinearLayout>

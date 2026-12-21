@@ -16,7 +16,8 @@ import java.util.concurrent.Executors
 internal data class ConditionsText(
     val headline: String,
     val details: String = headline,
-    val metrics: List<String> = emptyList()
+    val metrics: List<String> = emptyList(),
+    val icon: WeatherIcon? = null
 )
 
 internal abstract class LocalConditions<T>(

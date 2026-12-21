@@ -19,8 +19,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.text.Layout
+import android.text.Spannable
 import android.text.SpannableStringBuilder
-import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.format.DateFormat
 import android.text.method.LinkMovementMethod
@@ -44,7 +44,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -55,7 +54,7 @@ class MainActivity : Activity() {
     private lateinit var content: View
     private lateinit var hours: TextView
     private lateinit var minutes: TextView
-    private lateinit var seconds: TextView
+    private lateinit var seconds: SecondsView
     private lateinit var date: TextView
     private lateinit var weekday: TextView
     private var use24h = true
@@ -225,8 +224,7 @@ class MainActivity : Activity() {
             updateSky(now)
             shiftForBurnIn(now.toEpochSecond() / 60)
         }
-        val second = twoDigits[now.second]
-        seconds.text = if (use24h) second else "$second  $dayPeriod"
+        seconds.show(now.second, twoDigits[now.second], dayPeriod)
     }
 
     private fun updateSky(now: ZonedDateTime) {
@@ -255,16 +253,25 @@ class MainActivity : Activity() {
         val air = airQuality.current(lat, lon)
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val text = SpannableStringBuilder()
+        forecast.icon?.let {
+            text.append("\u00a0", WeatherIconSpan(this, it, skyMap.isDaylight), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         text.color(getColor(R.color.time)) { scale(1.20f) { append(forecast.headline) } }
+        // 小屏幕优先显示天气读数，避免图标单独占一行。
+        if (forecast.icon != null && Layout.getDesiredWidth(text, sky.paint) > sky.width) {
+            text.delete(0, 1)
+        }
         val separator = "  ·  "
         val metrics = (forecast.metrics + air.headline).joinToString(separator)
         if (sky.width > 0 && forecast.metrics.isNotEmpty() && Layout.getDesiredWidth(metrics, sky.paint) > sky.width) {
             text.append("\n").append(forecast.metrics.joinToString(separator)).append("\n").append(air.headline)
         } else {
             val split = text.length
-            text.append("\u2003\u2003").append(metrics)
+            text.color(getColor(R.color.sun_track)) { append("\u2003│\u2003") }
+            val end = text.length
+            text.append(metrics)
             if (!landscape || (sky.width > 0 && Layout.getDesiredWidth(text, sky.paint) > sky.width)) {
-                text.replace(split, split + 2, "\n")
+                text.replace(split, end, "\n")
             }
         }
         sky.text = text
@@ -412,7 +419,8 @@ class MainActivity : Activity() {
     }
 
     private fun fitDateSize() {
-        val width = dateRow.width - dateRow.paddingLeft - dateRow.paddingRight - weekday.marginStart
+        val width = dateRow.width - dateRow.paddingLeft - dateRow.paddingRight -
+            weekday.marginStart - weekday.compoundPaddingStart
         if (width <= 0 || date.text.isEmpty()) return
         val maxSize = resources.getDimension(R.dimen.date_size)
         val paint = TextPaint(date.paint).apply { textSize = maxSize }
@@ -429,34 +437,20 @@ class MainActivity : Activity() {
         if (availW <= 0 || availH <= 0) return
 
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val ratio = if (landscape) 0.24f else 0.18f
+        val dialRatio = if (landscape) 0.43f else 0.32f
         val probe = 100f
         val paint = TextPaint(hours.paint).apply { textSize = probe }
         val line = (paint.descent() - paint.ascent()) / probe
         val pair = twoDigits[0]
         val digitsWidth = paint.measureText(if (landscape) "$pair:$pair" else pair) / probe
-        val suffix = if (use24h) pair else {
-            val markers = java.text.DateFormatSymbols.getInstance().amPmStrings
-            "$pair  " + markers.maxBy { paint.measureText(it) }
-        }
-        val secondsWidth = paint.measureText(suffix) * ratio / probe
         val byWidth = if (landscape) {
-            (availW - seconds.marginStart) / (digitsWidth + secondsWidth)
-        } else availW / maxOf(digitsWidth, secondsWidth)
-        // “上午/下午”可能用到更高的中文字体，按系统实际行高预留空间。
-        val byHeight = if (landscape) availH / line else {
-            val secondsLine = StaticLayout.Builder.obtain(suffix, 0, suffix.length, paint,
-                ceil(paint.measureText(suffix)).toInt()).setIncludePad(false).apply {
-                if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true)
-            }.build().height / probe
-            availH / (2 * line + ratio * secondsLine)
-        }
+            (availW - seconds.marginStart) / (digitsWidth + dialRatio)
+        } else availW / digitsWidth
+        val byHeight = if (landscape) availH / line else availH / (2 * line + dialRatio)
         val size = minOf(byWidth * 0.97f, byHeight).coerceAtLeast(1f)
         hours.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
         minutes.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        seconds.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * ratio)
-        // 固定秒数所占的宽度，换秒时无需重新排列整个表盘。
-        seconds.setWidth(ceil(Layout.getDesiredWidth(suffix, seconds.paint)).toInt() + 1)
+        seconds.fit(size * dialRatio, use24h)
         if (landscape) {
             // 字体里的冒号通常偏下，按字形的实际边界与数字居中。
             val colon = findViewById<TextView>(R.id.colon)
@@ -464,11 +458,12 @@ class MainActivity : Activity() {
             val bounds = Rect()
             hours.paint.getTextBounds(pair, 0, pair.length, bounds)
             val center = bounds.centerY()
+            seconds.translationY = center - (hours.paint.ascent() + hours.paint.descent()) / 2
             colon.paint.getTextBounds(":", 0, 1, bounds)
-            colon.translationY = (center - bounds.centerY()).toFloat()
+            colon.translationY = (center - bounds.centerY()) * colon.scaleY
         } else {
             // 收紧两行大数字之间的留白，给秒数和日期多留一点间隔。
-            minutes.translationY = -0.14f * size
+            minutes.translationY = -0.12f * size
             seconds.translationY = minutes.translationY
         }
     }

@@ -4,8 +4,10 @@ import android.Manifest;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Spanned;
 import android.view.View;
 import android.widget.TextView;
 
@@ -83,7 +85,7 @@ public class MainActivityTest {
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "zh-rCN-w360dp-h740dp-port-xhdpi")
-    public void portraitFitsChineseDayPeriodNextToSeconds() {
+    public void portraitFitsChineseDayPeriodInsideDial() {
         checkLayout(2, "12");
     }
 
@@ -118,20 +120,32 @@ public class MainActivityTest {
             assertTrue(sun.getHeight() > 0 && sun.getBottom() <= clock.getTop());
             assertTrue(clock.getHeight() > 0 && clock.getBottom() <= dateRow.getTop());
             assertTrue(dateRow.getBottom() <= footer.getTop());
-            TextView seconds = activity.findViewById(R.id.seconds);
+            SecondsView seconds = activity.findViewById(R.id.seconds);
+            assertEquals(seconds.getWidth(), seconds.getHeight());
             if (timeFormat.equals("12")) {
-                assertTrue(seconds.getText().toString().matches(".*[上下]午"));
+                assertEquals(2, seconds.getLineCount());
+                assertTrue(seconds.getText().toString().matches("[0-5][0-9]\\n[上下]午"));
+            } else {
+                assertEquals(1, seconds.getLineCount());
             }
             TextView date = activity.findViewById(R.id.date);
             TextView weekday = activity.findViewById(R.id.weekday);
             assertEquals(date.getTop(), weekday.getTop());
             assertTrue(date.getRight() <= weekday.getLeft());
+            TextView minutes = activity.findViewById(R.id.minutes);
             if (activity.findViewById(R.id.colon) != null) {
-                TextView minutes = activity.findViewById(R.id.minutes);
-                assertEquals(minutes.getTop() + minutes.getBaseline(), seconds.getTop() + seconds.getBaseline());
+                Rect bounds = new Rect();
+                minutes.getPaint().getTextBounds("00", 0, 2, bounds);
+                float center = minutes.getY() + minutes.getBaseline() + bounds.exactCenterY();
+                assertEquals(center, seconds.getY() + seconds.getHeight() / 2f, 2f);
+                assertTrue(minutes.getRight() < seconds.getLeft());
+            } else {
+                assertTrue(minutes.getY() + minutes.getHeight() <= seconds.getY());
             }
             assertEquals(expectedLines, footer.getLineCount());
             assertTrue(footer.getText().toString().contains("29°C"));
+            Spanned weather = (Spanned) footer.getText();
+            assertEquals(1, weather.getSpans(0, weather.length(), WeatherIconSpan.class).length);
             for (int id : new int[]{R.id.hours, R.id.minutes, R.id.seconds, R.id.date, R.id.weekday, R.id.sky}) {
                 TextView label = activity.findViewById(id);
                 assertTrue(label.getText() + " needs " + label.getLayout().getHeight() + "px, has " + label.getHeight(),

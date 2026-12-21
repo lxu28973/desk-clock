@@ -6,6 +6,6 @@
     <string name="locating">Getting location… Tap for manual entry</string>
     <string name="use_phone_location">Use phone location</string>
     <string name="location_unavailable">Could not get your location. Retry or enter coordinates below.</string>
-    <string name="sunrise">Sunrise %1$s</string>
-    <string name="sunset">Sunset %1$s</string>
+    <string name="sunrise">Sunrise</string>
+    <string name="sunset">Sunset</string>
 </resources>

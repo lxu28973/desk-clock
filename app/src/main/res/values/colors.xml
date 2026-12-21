@@ -4,8 +4,10 @@
     <color name="time">#F7F5EF</color>
     <color name="secondary">#B6B5B0</color>
     <color name="accent">#EBC283</color>
-    <color name="sun_track">#514432</color>
+    <color name="dial_track">#393126</color>
+    <color name="colon">#D9D1C4</color>
+    <color name="sun_track">#625138</color>
     <color name="horizon">#36342E</color>
-    <color name="sun_halo">#2BEBC283</color>
-    <color name="sun_core">#FFDA95</color>
+    <color name="sun_halo">#99F6AE43</color>
+    <color name="sun_core">#FFE5AC</color>
 </resources>

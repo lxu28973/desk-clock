@@ -3,7 +3,7 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_gravity="center"
-    android:gravity="top"
+    android:gravity="center_vertical"
     android:orientation="horizontal">
 
     <TextView
@@ -13,13 +13,16 @@
     <TextView
         android:id="@+id/colon"
         style="@style/ClockDigits"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:textColor="@color/colon"
         android:text="@string/colon" />
 
     <TextView
         android:id="@+id/minutes"
         style="@style/ClockDigits" />
 
-    <TextView
+    <com.example.deskclock.SecondsView
         android:id="@+id/seconds"
         style="@style/ClockSeconds"
         android:layout_marginStart="16dp" />

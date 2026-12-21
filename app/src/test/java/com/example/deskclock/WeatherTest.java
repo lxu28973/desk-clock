@@ -57,9 +57,25 @@ public class WeatherTest {
         assertEquals(2, requests.size()); // One station request and one forecast request.
         assertTrue(requests.get(1).contains("temperature_2m,apparent_temperature"));
         assertTrue(text.getHeadline().contains("12°C"));
+        assertEquals(WeatherIcon.PARTLY_CLOUDY, text.getIcon());
         assertTrue(text.getHeadline().contains("体感\u00a0-3°C"));
         assertTrue(text.getMetrics().get(0).contains("5.0"));
         assertTrue(text.getDetails().contains("Open-Meteo"));
+    }
+
+    @Test public void symbolsMatchReportedWeatherIncludingCachedReadings() {
+        forecast = model("0");
+        readAndCache();
+        int[] codes = {0, 1, 3, 45, 67, 80, 85, 99, 999, -1};
+        WeatherIcon[] icons = {WeatherIcon.CLEAR, WeatherIcon.PARTLY_CLOUDY, WeatherIcon.CLOUD,
+            WeatherIcon.FOG, WeatherIcon.RAIN, WeatherIcon.RAIN, WeatherIcon.SNOW, WeatherIcon.STORM,
+            null, null};
+        for (int i = 0; i < codes.length; i++) {
+            cache.edit().putInt("code", codes[i]).putLong("observed", (now - 3600) * 1000).apply();
+            ConditionsText text = weather.current(31.23, 121.47);
+            assertEquals("code " + codes[i], icons[i], text.getIcon());
+            assertTrue(text.getHeadline().contains("缓存"));
+        }
     }
 
     @Test public void stationOverridesOnlyAirTemperatureAndWind() {
@@ -81,6 +97,7 @@ public class WeatherTest {
         forecast = "invalid";
         ConditionsText text = readAndCache();
         assertTrue(text.getHeadline().contains("21°C"));
+        assertNull(text.getIcon());
         assertFalse(text.getHeadline().contains("体感"));
         assertFalse(text.getDetails().contains("25°C"));
         assertFalse(text.getDetails().contains("NaN"));
