@@ -1,11 +1,24 @@
 <resources>
     <string name="set_location">Tap to set location for sunrise and sunset</string>
     <string name="location">Observer location</string>
-    <string name="latitude">Latitude (−90 to 90, north positive)</string>
-    <string name="longitude">Longitude (−180 to 180, east positive)</string>
+    <string name="latitude">Latitude (−90 to 90, +N)</string>
+    <string name="longitude">Longitude (−180 to 180, +E)</string>
     <string name="locating">Getting location… Tap for manual entry</string>
     <string name="use_phone_location">Use phone location</string>
-    <string name="location_unavailable">Could not get your location. Retry or enter coordinates below.</string>
+    <string name="use_satellite">Use GPS</string>
+    <string name="satellite_note">GPS requires precise location permission. The clock rounds phone coordinates to two decimal places before saving or using them.</string>
+    <string name="locating_satellite">Waiting for GPS… Try outdoors. Tap to cancel.</string>
+    <string name="recent_location">No new fix. Using a phone location from the last 10 minutes.</string>
+    <string name="enter_location">Manual</string>
+    <string name="retry">Retry</string>
+    <string name="open_settings">Settings</string>
+    <string name="location_permission">Allow approximate location while using the clock in app settings, or enter coordinates manually.</string>
+    <string name="satellite_permission">GPS requires precise location permission. Enable it in app settings, or use approximate location or manual entry.</string>
+    <string name="location_disabled">Location is off. Enable it in system settings. The clock will retry when you return.</string>
+    <string name="satellite_disabled">GPS is off or unavailable. Check your location settings or enter coordinates manually.</string>
+    <string name="no_network_location">Approximate location is unavailable. Try GPS outdoors. It requires precise permission. The clock rounds coordinates to two decimal places before saving or using them.</string>
+    <string name="location_timeout">No approximate location after 20 seconds. Retry or use GPS outdoors. GPS requires precise permission. The clock rounds coordinates to two decimal places before saving or using them.</string>
+    <string name="satellite_timeout">No GPS fix after 60 seconds. Retry under open sky, use approximate location or enter coordinates manually.</string>
     <string name="sunrise">Sunrise</string>
     <string name="sunset">Sunset</string>
 </resources>

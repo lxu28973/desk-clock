@@ -1,11 +1,24 @@
 <resources>
     <string name="set_location">点此设置观测地点，显示日出日落</string>
     <string name="location">观测地点</string>
-    <string name="latitude">纬度（−90 至 90，北纬为正）</string>
-    <string name="longitude">经度（−180 至 180，东经为正）</string>
+    <string name="latitude">纬度 −90 至 90，北纬为正</string>
+    <string name="longitude">经度 −180 至 180，东经为正</string>
     <string name="locating">正在定位… 点此手动设置</string>
     <string name="use_phone_location">手机定位</string>
-    <string name="location_unavailable">未能取得手机位置。可以重试，或手动输入经纬度。</string>
+    <string name="use_satellite">卫星定位</string>
+    <string name="satellite_note">卫星定位需授权精确位置。桌钟会先将坐标四舍五入到小数点后两位，再保存和查询天气。</string>
+    <string name="locating_satellite">正在等待卫星信号… 建议到室外，点此取消</string>
+    <string name="recent_location">未收到新位置，已使用手机最近 10 分钟内的位置。</string>
+    <string name="enter_location">手动设置</string>
+    <string name="retry">重试</string>
+    <string name="open_settings">打开设置</string>
+    <string name="location_permission">桌钟没有位置权限。请在应用设置中允许使用期间访问大致位置，或手动设置地点。</string>
+    <string name="satellite_permission">卫星定位需要精确位置权限。可以在应用设置中开启，也可以继续使用大致位置或手动设置地点。</string>
+    <string name="location_disabled">手机的定位服务已关闭。请在系统设置中开启定位，返回桌钟后会自动重试。</string>
+    <string name="satellite_disabled">手机未开启卫星定位或不支持此功能。请检查系统定位设置，或手动设置地点。</string>
+    <string name="no_network_location">手机暂时无法提供大致位置。可到室外使用卫星定位，需授权精确位置。坐标取两位小数后再保存和查询天气。</string>
+    <string name="location_timeout">20 秒内未取得大致位置。可重试，或到室外使用卫星定位。需授权精确位置，坐标取两位小数后再保存和查询天气。</string>
+    <string name="satellite_timeout">60 秒内没收到卫星位置。请到室外开阔处重试，也可以改用大致位置或手动设置地点。</string>
     <string name="sunrise">日出</string>
     <string name="sunset">日落</string>
 </resources>
