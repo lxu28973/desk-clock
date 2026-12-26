@@ -1,0 +1,193 @@
+package com.example.deskclock
+
+import android.content.res.Resources
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.core.graphics.ColorUtils
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** East is left and west is right. The sky is compressed vertically above the illustrated
+ * ridge to leave the time readable. The sun and moon both use this same projection. */
+internal class LakeLight(resources: Resources) {
+    // Heights use ten-thousandths of the frame and trace the mountain silhouettes in each plate.
+    private val heights = resources.openRawResource(R.raw.lake_ridge).bufferedReader().useLines { lines ->
+        lines.map { it.toInt() * .0001f }.toList().toFloatArray()
+    }
+    private val ridge = Path()
+    private val moon = CelestialMoon()
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val random = Random(311)
+    private val ripples = FloatArray(480 * 4) { random.nextFloat() }
+    private var w = 0f
+    private var h = 0f
+    private var u = 0f
+    var split = false
+    private val portrait get() = h > w
+
+    fun resize(width: Float, height: Float) {
+        w = width
+        h = height
+        u = minOf(w, h) / 720f
+        ridge.rewind()
+        ridge.moveTo(0f, 0f)
+        for (i in heights.indices) ridge.lineTo(w * i / (heights.size - 1), h * heights[i])
+        ridge.lineTo(w, 0f)
+        ridge.close()
+    }
+
+    private fun glow(core: Int, middle: Int) = RadialGradient(0f, 0f, 1f,
+        intArrayOf(core, middle, middle and 0xffffff), floatArrayOf(0f, .34f, 1f), Shader.TileMode.CLAMP)
+
+    private val gold = glow(0xfffff3b6.toInt(), 0x88ffca72.toInt())
+    private val pearl = glow(0xfffff9ed.toInt(), 0x66ffe2a0)
+    private val blue = glow(0xffbee2ff.toInt(), 0x567db3ff)
+    private val amber = glow(0xfffeb65d.toInt(), 0x8cff8241.toInt())
+    private val rose = glow(0xffffd5a2.toInt(), 0x87f39999.toInt())
+    private val violet = glow(0xff9168bc.toInt(), 0x536363a4)
+    private val mist = glow(0xffe5e9f5.toInt(), 0x83cedde9.toInt())
+
+    private fun wash(canvas: Canvas, shader: Shader, x: Float, y: Float, rx: Float, ry: Float, strength: Float) {
+        if (strength < .002f) return
+        ink.shader = shader
+        ink.alpha = (255f * strength).toInt().coerceIn(0, 255)
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(rx, ry)
+        canvas.drawCircle(0f, 0f, 1f, ink)
+        canvas.restore()
+        ink.shader = null
+    }
+
+    private fun x(east: Float): Float {
+        // Landscape analog faces occupy the left half. Project into the visible sky.
+        val left = if (split) .47f else 0f
+        return w * (left + (1f - left) * (.5f - east * .408f))
+    }
+
+    private fun y(altitude: Float): Float {
+        // Give the first few degrees extra space so a rising disk visibly clears the ridge.
+        val high = if (portrait) .110f else .178f
+        val arc = .76f * (1f - 1f / (1f + altitude.coerceAtLeast(0f) * .28f)) +
+            .24f * sin(altitude.coerceIn(0f, 90f) * .017453293f)
+        return h * (.417f - (.417f - high) * arc)
+    }
+
+    fun draw(canvas: Canvas, sky: SkyFrame, lake: LakeScenery, t: Float) {
+        val sx = x(sky.sunEast)
+        val sy = y(sky.sunAltitude + .83f)
+        val mx = x(sky.moonEast)
+        val moonHeight = sky.moonAltitude - sky.moonHorizon
+        val my = y(moonHeight)
+        val open = lake.clearSky
+        val morning = smooth(-.45f, .45f, sky.sunEast)
+        val sunset = sky.dusk * (.23f + .77f * open)
+        val sun = smooth(-.83f, 1.3f, sky.sunAltitude) * open
+        val moonlight = smooth(0f, 2.5f, moonHeight) * open *
+            smooth(.001f, .065f, sky.moonFraction) * (1f - .73f * sky.daylight)
+        val warmth = 1f - smooth(2f, 30f, sky.sunAltitude)
+
+        stars(canvas, sky.night * open, t)
+        // The lingering horizon light is independent of the visible disk.
+        wash(canvas, violet, w - sx, .255f * h, .73f * w, .33f * h, sunset * .44f)
+        wash(canvas, rose, sx, .319f * h, .56f * w, .236f * h, sunset * morning * .87f)
+        wash(canvas, amber, sx, .35f * h, .50f * w, .225f * h, sunset * (1f - morning) * .92f)
+        wash(canvas, gold, sx, .37f * h, .35f * w, .096f * h, sunset * .59f)
+        val diffuse = sun + sky.daylight * (.21f * lake[WeatherIcon.FOG] + .12f * lake[WeatherIcon.CLOUD])
+        wash(canvas, gold, sx, sy, 172f * u, 172f * u, diffuse * (.55f + .26f * warmth))
+        wash(canvas, pearl, sx, sy, 69f * u, 69f * u, sun * .91f)
+        wash(canvas, blue, mx, my, 163f * u, 163f * u, moonlight * (.24f + .69f * sky.moonFraction))
+
+        if (sun > 0f || moonlight > 0f) {
+            canvas.save()
+            canvas.clipPath(ridge)
+            if (sun > 0f) {
+                val radius = u * (16f + 5f * warmth)
+                ink.color = ColorUtils.blendARGB(0xfffff9e5.toInt(), 0xffffdf89.toInt(), warmth)
+                ink.alpha = (255 * sun).toInt()
+                canvas.drawCircle(sx, sy, radius, ink)
+                ink.color = 0xfffff9e6.toInt()
+                ink.alpha = (186 * sun).toInt()
+                canvas.drawCircle(sx, sy, radius * .93f, ink)
+            }
+            if (moonlight > 0f) {
+                val radius = u * (22f + 4f * (1f - smooth(0f, 24f, moonHeight)))
+                val box = radius * 1.4f
+                val save = canvas.saveLayerAlpha(mx - box, my - box, mx + box, my + box, (255 * moonlight).toInt())
+                canvas.translate(mx, my)
+                canvas.rotate(sky.moonTilt)
+                canvas.scale(radius / 48f, radius / 48f)
+                moon.illuminate(sky.moonFraction)
+                moon.drawInSky(canvas, 48f, 1f - sky.daylight)
+                canvas.restoreToCount(save)
+            }
+            canvas.restore()
+        }
+        haze(canvas, lake[WeatherIcon.FOG], sky.daylight, t)
+
+        // Dawn and dusk reach the water a little before and after the direct reflection.
+        water(canvas, sx, t, sun * .79f + .21f * sunset, gold,
+            ColorUtils.blendARGB(0xfffff2bf.toInt(), 0xffffb751.toInt(), warmth))
+        water(canvas, mx, t, moonlight * sky.moonFraction, blue, 0xffc2e6ff.toInt())
+        val cabin = w * if (portrait) .086f else .070f
+        wash(canvas, amber, cabin, .644f * h, 38f * u, 16f * u, .28f * (1f - sky.daylight))
+        water(canvas, cabin, t, .84f - .48f * sky.daylight, amber, 0xffffb966.toInt(), true)
+    }
+
+    private fun water(canvas: Canvas, center: Float, t: Float, strength: Float,
+                      shader: Shader, color: Int, cabin: Boolean = false) {
+        if (strength < .002f) return
+        val span = if (cabin) .071f else .199f
+        wash(canvas, shader, center, .681f * h, w * (if (cabin) .018f else .063f),
+            h * span * .62f, strength * .27f)
+        ink.color = color
+        val count = if (cabin) 52 else 480
+        for (i in 0 until count * 4 step 4) {
+            val depth = ripples[i]
+            val phase = t * (1.32f + ripples[i + 1] * 1.88f) + i
+            val pulse = .51f + .49f * sin(phase)
+            val spread = if (cabin) .014f else .035f + depth * .11f
+            val offset = ripples[i + 2] + ripples[i + 3] - 1f
+            val x = center + w * (spread * offset + .004f * sin(phase * .58f))
+            val y = .654f + span * depth + .002f * cos(phase * .86f)
+            // Keep highlights on the lake, inside the near banks.
+            val shore = smooth(.71f, .91f, y) * if (portrait) .27f else .18f
+            if (x < w * shore || x > w * (1f - shore)) continue
+            val length = (1f + 10f * depth) * u * (.24f + pulse) * if (cabin) .42f else 1f
+            ink.alpha = (220f * pulse * strength * (1f - offset * offset) * (1f - .62f * depth)).toInt()
+            ink.strokeWidth = u * (.83f + depth * 1.35f)
+            canvas.drawLine(x - length, h * y, x + length, h * y, ink)
+        }
+    }
+
+    private fun haze(canvas: Canvas, fog: Float, daylight: Float, t: Float) {
+        for (i in 0..6) {
+            val x = w * (.12f + i * .135f + .105f * sin(.072f * t + i * 1.53f))
+            val y = h * (.455f + i * .025f + .015f * sin(.11f * t + i))
+            wash(canvas, mist, x, y, .28f * w, h * (.019f + .029f * fog),
+                .06f + .042f * daylight + .25f * fog)
+        }
+    }
+
+    private fun stars(canvas: Canvas, intensity: Float, t: Float) {
+        if (intensity <= 0f) return
+        ink.color = 0xffe3edff.toInt()
+        for (i in 0 until 300 step 3) {
+            val k = ripples[i + 2]
+            val x = (.02f + ripples[i] * .96f) * w
+            val y = (.02f + ripples[i + 1] * .245f) * h
+            ink.alpha = ((125 + 108 * sin(t * (.53f + k) + i)) * intensity).toInt()
+            canvas.drawCircle(x, y, u * (.52f + k * .88f), ink)
+            if (k > .93f) {
+                ink.strokeWidth = u * .72f
+                ink.alpha /= 2
+                canvas.drawLine(x - 4f * u, y, x + 4f * u, y, ink)
+                canvas.drawLine(x, y - 4f * u, x, y + 4f * u, ink)
+            }
+        }
+    }
+}

@@ -26,10 +26,10 @@ internal class Precipitation {
     private val cloudLight = RadialGradient(0f, 0f, 1f,
         0xffb6c6ff.toInt(), 0x008697ee, Shader.TileMode.CLAMP)
 
-    fun draw(canvas: Canvas, width: Float, height: Float, icon: WeatherIcon, seconds: Float, night: Boolean) {
+    fun draw(canvas: Canvas, width: Float, height: Float, icon: WeatherIcon, seconds: Float, light: Float) {
         val unit = minOf(width, height) / 720f
         if (unit <= 0f) return
-        val light = if (night) .76f else 1f
+        if (light <= 0f) return
         when (icon) {
             WeatherIcon.SNOW -> snow(canvas, width, height, seconds, unit, light)
             WeatherIcon.RAIN, WeatherIcon.STORM ->

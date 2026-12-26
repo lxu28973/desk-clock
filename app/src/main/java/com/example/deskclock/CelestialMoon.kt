@@ -77,6 +77,19 @@ internal class CelestialMoon {
         phase = moon.closestPhase
         south = latitude < 0
         litOnRight = (moon.phase < 0) != south
+        buildPhase()
+    }
+
+    // In the sky the whole disk rotates to the local position angle of its bright limb.
+    fun illuminate(visible: Float) {
+        if (fraction.toFloat() == visible && litOnRight && !south) return
+        fraction = visible.toDouble()
+        litOnRight = true
+        south = false
+        buildPhase()
+    }
+
+    private fun buildPhase() {
         // The projected terminator is a half ellipse. Its signed width determines
         // which side of the disk it crosses and gives the exact illuminated area.
         val width = 100f * (1f - 2f * fraction.toFloat())
@@ -87,21 +100,32 @@ internal class CelestialMoon {
         lit.close()
     }
 
-    fun draw(canvas: Canvas, centerX: Float, centerY: Float, radius: Float) {
+    fun draw(canvas: Canvas, centerX: Float, centerY: Float, radius: Float) =
+        drawDisk(canvas, centerX, centerY, radius, 1f)
+
+    fun drawInSky(canvas: Canvas, radius: Float, darkness: Float) =
+        drawDisk(canvas, 0f, 0f, radius, darkness)
+
+    private fun drawDisk(canvas: Canvas, centerX: Float, centerY: Float, radius: Float, darkness: Float) {
         if (radius <= 0f) return
         canvas.save()
         canvas.translate(centerX, centerY)
         canvas.scale(radius / 100, radius / 100)
         if (!litOnRight) canvas.scale(-1f, 1f)
         paint.style = Paint.Style.FILL
+        // In daylight only the sunlit portion is visible against the bright sky.
+        paint.alpha = (255 * darkness).toInt()
         paint.shader = halo
         canvas.drawCircle(0f, 0f, 130f, paint)
         paint.shader = shade
         canvas.drawCircle(0f, 0f, 100f, paint)
+        paint.alpha = 255
         paint.shader = light
         canvas.drawPath(lit, paint)
         paint.shader = null
         if (radius >= 32f) {
+            canvas.save()
+            canvas.clipPath(lit)
             // Keep the surface fixed as the illumination changes sides.
             if (!litOnRight) canvas.scale(-1f, 1f)
             if (south) canvas.rotate(180f)
@@ -109,10 +133,12 @@ internal class CelestialMoon {
             canvas.drawPath(maria, paint)
             paint.color = 0x1A533920
             canvas.drawPath(craters, paint)
+            canvas.restore()
         }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = (100f / radius).coerceAtLeast(1f)
         paint.color = 0x89FFE2A8.toInt()
+        paint.alpha = (137 * darkness).toInt()
         canvas.drawCircle(0f, 0f, 100f, paint)
         paint.alpha = 255
         canvas.restore()

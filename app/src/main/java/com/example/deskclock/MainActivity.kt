@@ -140,7 +140,10 @@ class MainActivity : Activity() {
             if (r - l != oldR - oldL) dateRow.post { fitDateSize() }
         }
         content.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
-            if (r - l != oldR - oldL || b - t != oldB - oldT) content.post { fitTimeSize() }
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                frameClock()
+                content.post { fitTimeSize() }
+            }
         }
         sky.setOnClickListener {
             if (locating == LocationMode.SATELLITE) finishLocation()
@@ -332,12 +335,26 @@ class MainActivity : Activity() {
         showWeather(lat, lon, now)
     }
 
+    // Reserve space for the sun and moon along the top, anchored at the bottom of the clock.
+    private fun frameClock() {
+        val scale = when {
+            lake == null || split -> 1f
+            options.analog -> .95f
+            else -> .91f
+        }
+        content.scaleX = scale
+        content.scaleY = scale
+        content.translationY = (1f - scale) * content.height * .5f
+    }
+
     private fun clearLandscape() {
+        if (lake == null) return
         lake?.animate(false)
         lake = null
         root.background = null
         skyMap.hasLandscape = false
         customDigits.hasLandscape = false
+        frameClock()
     }
 
     private fun showWeather(lat: Double, lon: Double, now: ZonedDateTime = localMinute) {
@@ -351,15 +368,14 @@ class MainActivity : Activity() {
             clearLandscape()
             return
         }
-        val picture = WeatherLandscape.pictureFor(icon, skyMap.isDaylight, skyMap.twilight)
-        if (lake?.picture != picture) {
-            lake?.animate(false)
-            lake = WeatherLandscape(resources, picture, icon, !skyMap.isDaylight)
+        if (lake == null) {
+            lake = WeatherLandscape(resources, icon, now, lat, lon)
             root.background = lake
             skyMap.hasLandscape = true
             customDigits.hasLandscape = true
-        }
-        lake?.updateMoon(now, lat, options.face == ClockFace.STAR)
+        } else lake?.update(icon, now, lat, lon)
+        lake?.split = split
+        frameClock()
         lake?.animate(resumed && hasWindowFocus())
     }
 

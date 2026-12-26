@@ -2,13 +2,11 @@ package com.example.deskclock
 
 import android.animation.ValueAnimator
 import android.content.res.Resources
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -16,61 +14,53 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import java.time.ZonedDateTime
 import kotlin.math.sin
-import kotlin.random.Random
 
-/** One landscape is resident at a time. Portrait has its own composition and light positions. */
+/** The clock supplies the wall time. Uptime advances the sky between clock ticks, including
+ * when the seconds display is off. Weather, lighting and particles share one animation. */
 internal class WeatherLandscape(
-    resources: Resources,
-    val picture: Int,
-    private val icon: WeatherIcon,
-    private val night: Boolean
+    resources: Resources, icon: WeatherIcon, now: ZonedDateTime,
+    private var latitude: Double, private var longitude: Double
 ) : Drawable(), Runnable {
-    companion object {
-        fun pictureFor(icon: WeatherIcon, daylight: Boolean, twilight: Boolean): Int = when (icon) {
-            WeatherIcon.CLEAR -> when {
-                twilight -> R.drawable.lake_dusk
-                daylight -> R.drawable.lake_clear
-                else -> R.drawable.lake_stars
+    private val lake = LakeScenery(resources, icon)
+    private val light = LakeLight(resources)
+    var split: Boolean
+        get() = light.split
+        set(value) {
+            if (light.split != value) {
+                light.split = value
+                invalidateSelf()
             }
-            WeatherIcon.PARTLY_CLOUDY -> when {
-                twilight -> R.drawable.lake_dusk
-                daylight -> R.drawable.lake_partly
-                else -> R.drawable.lake_veil
-            }
-            WeatherIcon.CLOUD -> if (daylight) R.drawable.lake_cloud else R.drawable.lake_overcast
-            WeatherIcon.FOG -> if (daylight) R.drawable.lake_fog else R.drawable.lake_mist
-            WeatherIcon.RAIN -> if (daylight) R.drawable.lake_rain else R.drawable.lake_shower
-            WeatherIcon.SNOW -> if (daylight) R.drawable.lake_snow else R.drawable.lake_winter
-            WeatherIcon.STORM -> if (daylight) R.drawable.lake_storm else R.drawable.lake_thunder
         }
-    }
-
-    private val bitmap = BitmapFactory.decodeResource(resources, picture)
-    private val portrait = bitmap.height > bitmap.width
-    private val dusk = picture == R.drawable.lake_dusk
-    private val sunny = icon == WeatherIcon.CLEAR || icon == WeatherIcon.PARTLY_CLOUDY
-    private val moon = if (night && sunny && !dusk) CelestialMoon() else null
-    private val lightX = if (portrait) .918f else if (dusk) .902f else .871f
-    private val lightY = if (portrait) (if (dusk) .267f else .205f) else (if (dusk) .272f else .245f)
-    private val cabinX = if (portrait) .086f else .07f
-    private val precipitation = when (icon) {
-        WeatherIcon.RAIN, WeatherIcon.SNOW, WeatherIcon.STORM -> Precipitation()
-        else -> null
-    }
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val layer = Paint()
-    private var moonInDial = false
-    private val veil = Paint()
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val mist = RadialGradient(0f, 0f, 1f, 0xffd5deea.toInt(), 0x00c7d7e4, Shader.TileMode.CLAMP)
+    private var sky = SkyMotion(latitude, longitude)
     private val viewport = RectF()
+    private val layer = Paint()
+    private val veil = Paint()
+    private val contrast = Paint()
     private val start = SystemClock.uptimeMillis()
+    private var anchor = start
+    private var wallTime = now.toInstant().toEpochMilli()
+    private var epoch = wallTime
     private var running = false
     private var seconds = 0f
 
-    fun updateMoon(now: ZonedDateTime, latitude: Double, inDial: Boolean) {
-        moonInDial = inDial
-        moon?.update(now, latitude) ?: return
+    fun update(icon: WeatherIcon, now: ZonedDateTime, lat: Double, lon: Double) {
+        if (lat != latitude || lon != longitude) {
+            latitude = lat
+            longitude = lon
+            sky = SkyMotion(lat, lon)
+        }
+        anchor = SystemClock.uptimeMillis()
+        wallTime = now.toInstant().toEpochMilli()
+        epoch = wallTime
+        lake.change(icon, anchor, running)
+        if (running) invalidateSelf() else seek(now, seconds)
+    }
+
+    /** A still frame at any instant, independent of the system's animation speed. */
+    fun seek(now: ZonedDateTime, elapsed: Float) {
+        epoch = now.toInstant().toEpochMilli()
+        seconds = elapsed
+        lake.settle()
         invalidateSelf()
     }
 
@@ -84,115 +74,55 @@ internal class WeatherLandscape(
     override fun run() {
         if (!running) return
         val now = SystemClock.uptimeMillis()
+        epoch = wallTime + (now - anchor)
         seconds = (now - start) / 1000f
+        lake.advance(now)
         invalidateSelf()
-        scheduleSelf(this, now + if (precipitation == null) 50L else 32L)
+        scheduleSelf(this, now + if (lake.wet > 0f) 32L else 50L)
     }
 
     override fun onBoundsChange(bounds: Rect) {
         viewport.set(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat())
         if (viewport.isEmpty) return
-        // Preserve the light on the lakeshore while shading the sun chart, time and weather strip.
-        val middle = when {
-            night && !dusk -> 0x26000000
-            icon == WeatherIcon.SNOW || icon == WeatherIcon.FOG -> 0x87000000.toInt()
-            else -> 0x5c000000
-        }
-        veil.shader = LinearGradient(0f, 0f, 0f, viewport.height(),
-            intArrayOf(0x87000000.toInt(), 0x48000000, 0x0c000000, middle, middle, 0x19000000,
-                0x55000000, 0xb0000000.toInt(), 0xc9000000.toInt()),
-            if (portrait) floatArrayOf(0f, .08f, .135f, .30f, .52f, .65f, .76f, .87f, 1f)
-            else floatArrayOf(0f, .12f, .22f, .34f, .51f, .65f, .71f, .82f, 1f),
+        val h = viewport.height()
+        light.resize(viewport.width(), h)
+        val portrait = h > viewport.width()
+        // Protect the sun chart and bottom labels, leaving a band of sky for the moving lights.
+        veil.shader = LinearGradient(0f, 0f, 0f, h,
+            intArrayOf(0x87000000.toInt(), 0x42000000, 0x02000000, 0x12000000, 0x19000000,
+                0x10000000, 0x50000000, 0xb0000000.toInt(), 0xc9000000.toInt()),
+            if (portrait) floatArrayOf(0f, .07f, .107f, .30f, .52f, .65f, .76f, .87f, 1f)
+            else floatArrayOf(0f, .115f, .18f, .34f, .51f, .65f, .71f, .82f, 1f),
             Shader.TileMode.CLAMP)
+        contrast.shader = LinearGradient(0f, 0f, 0f, h,
+            intArrayOf(0, 0xff000000.toInt(), 0xff000000.toInt(), 0),
+            if (portrait) floatArrayOf(.124f, .18f, .53f, .67f)
+            else floatArrayOf(.226f, .328f, .52f, .654f), Shader.TileMode.CLAMP)
     }
 
     override fun draw(canvas: Canvas) {
         if (viewport.isEmpty) return
         val w = viewport.width()
         val h = viewport.height()
-        val unit = minOf(w, h) / 720f
-        val t = seconds
+        val frame = sky.sample(epoch)
         val save = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         canvas.clipRect(viewport)
         if (layer.alpha != 255 || layer.colorFilter != null) canvas.saveLayer(viewport, layer)
         canvas.save()
-        // A very slow pan keeps bright details moving with respect to the screen.
-        canvas.translate(w * (.011f * sin(.014f * t) - .012f), h * (.011f * sin(.021f * t) - .012f))
-        canvas.scale(1.024f, 1.024f)
-        canvas.drawBitmap(bitmap, null, viewport, paint)
-        if (moon != null) {
-            stars(canvas, w, h, unit, t)
-            if (!moonInDial) moon.draw(canvas, w * lightX, h * lightY, unit * 24f)
-        } else if (sunny) {
-            ink.color = if (dusk) 0xffffe3a9.toInt() else 0xfffff3d5.toInt()
-            canvas.drawCircle(w * lightX, h * lightY, unit * 18f, ink)
-        }
-        haze(canvas, w, h, t)
-        reflections(canvas, w, h, unit, t)
+        // Small, slow drift for the shoreline and stationary details.
+        canvas.translate(w * (.006f * sin(.006f * seconds) - .007f),
+            h * (.006f * sin(.009f * seconds) - .007f))
+        canvas.scale(1.014f, 1.014f)
+        lake.draw(canvas, viewport, frame)
+        val pale = lake[WeatherIcon.SNOW] + lake[WeatherIcon.FOG]
+        contrast.alpha = (25f + 62f * (1f - frame.night) + 43f * pale).toInt()
+        canvas.drawRect(viewport, contrast)
+        light.draw(canvas, frame, lake, seconds)
         canvas.restore()
-        precipitation?.draw(canvas, w, h, icon, t, night)
+        lake.weather(canvas, w, h, seconds, frame)
         canvas.drawRect(viewport, veil)
         canvas.restoreToCount(save)
-    }
-
-    private fun haze(canvas: Canvas, w: Float, h: Float, t: Float) {
-        ink.shader = mist
-        val fog = icon == WeatherIcon.FOG
-        for (i in 0..6) {
-            ink.alpha = if (fog) 78 else if (night) 14 else 23
-            val x = w * (.12f + i * .135f + .105f * sin(.072f * t + i * 1.53f))
-            val y = h * (.455f + i * .025f + .015f * sin(.11f * t + i))
-            canvas.save()
-            canvas.translate(x, y)
-            canvas.scale(.28f * w, h * (if (fog) .048f else .019f))
-            canvas.drawCircle(0f, 0f, 1f, ink)
-            canvas.restore()
-        }
-        ink.shader = null
-    }
-
-    private val seeds = Random(311).let { random -> FloatArray(360) { random.nextFloat() } }
-
-    private fun stars(canvas: Canvas, w: Float, h: Float, u: Float, t: Float) {
-        ink.color = 0xffe3edff.toInt()
-        val count = if (icon == WeatherIcon.CLEAR) 270 else 90
-        for (i in 0 until count step 3) {
-            val k = seeds[i + 2]
-            val x = (.02f + seeds[i] * .96f) * w
-            val y = (.02f + seeds[i + 1] * .245f) * h
-            ink.alpha = (125 + 108 * sin(t * (.53f + k) + i)).toInt()
-            canvas.drawCircle(x, y, u * (.52f + k * .88f), ink)
-            if (k > .93f) {
-                ink.strokeWidth = u * .72f
-                ink.alpha /= 2
-                canvas.drawLine(x - 4f * u, y, x + 4f * u, y, ink)
-                canvas.drawLine(x, y - 4f * u, x, y + 4f * u, ink)
-            }
-        }
-    }
-
-    private fun reflections(canvas: Canvas, w: Float, h: Float, u: Float, t: Float) {
-        for (i in seeds.indices step 3) {
-            val cabin = i < 57
-            val depth = seeds[i]
-            val phase = t * (1.1f + seeds[i + 1]) + i
-            val light = sin(phase)
-            if (light <= 0f) continue
-            val x0 = if (cabin) cabinX else lightX
-            val width = if (cabin) .032f else .085f + .10f * depth
-            val x = w * (x0 + width * (seeds[i + 2] - .5f) + .004f * sin(phase * .59f))
-            val y = h * (.656f + (if (cabin) .086f else .156f) * depth + .002f * sin(phase * .73f))
-            val span = u * (1f + 7f * depth) * light
-            ink.color = when {
-                cabin || dusk -> 0xffffbf76.toInt()
-                sunny && moon == null -> 0xffffe3a2.toInt()
-                else -> 0xffb1d6ff.toInt()
-            }
-            ink.alpha = ((if (sunny || cabin) 154 else 62) * light * light).toInt()
-            ink.strokeWidth = u * (1f + depth)
-            canvas.drawLine(x - span, y, x + span, y, ink)
-        }
     }
 
     override fun setAlpha(alpha: Int) {
@@ -201,6 +131,7 @@ internal class WeatherLandscape(
     }
 
     override fun getAlpha() = layer.alpha
+
     override fun setColorFilter(filter: ColorFilter?) {
         layer.colorFilter = filter
         invalidateSelf()

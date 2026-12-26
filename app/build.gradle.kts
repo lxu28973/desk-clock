@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.deskclock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.5"
+        versionCode = 12
+        versionName = "2.6"
     }
 
     // 固定签名：每次 CI 构建签名一致，才能覆盖安装升级。

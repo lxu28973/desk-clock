@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Looper;
 import android.widget.CompoundButton;
+import android.widget.TextView;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -22,8 +23,6 @@ import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 
 import java.time.Duration;
-import java.util.HashSet;
-import java.util.Set;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -61,21 +60,43 @@ public class WeatherBackgroundTest {
         return ShadowDialog.getLatestDialog();
     }
 
-    @Test public void twilightOnlyOverridesClearOrPartlyCloudySkies() {
-        var scenes = WeatherLandscape.Companion;
-        Set<Integer> pictures = new HashSet<>();
-        for (var icon : WeatherIcon.values()) {
-            for (boolean day : new boolean[]{false, true}) {
-                int regular = scenes.pictureFor(icon, day, false);
-                assertTrue(pictures.add(regular));
-                int lowSun = scenes.pictureFor(icon, day, true);
-                assertEquals(icon == WeatherIcon.CLEAR || icon == WeatherIcon.PARTLY_CLOUDY
-                    ? R.drawable.lake_dusk : regular, lowSun);
-            }
+    @Test public void weatherFadesTogetherAndCanChangeDirectionWithoutJumping() {
+        var lake = new LakeScenery(app.getResources(), WeatherIcon.CLEAR);
+        lake.change(WeatherIcon.RAIN, 100, true);
+        lake.advance(101);
+        assertEquals(1f, lake.get(WeatherIcon.CLEAR), .001f);
+        assertEquals(0f, lake.getWet(), .001f);
+        lake.advance(4100);
+        assertEquals(.5f, lake.get(WeatherIcon.RAIN), .001f);
+        lake.change(WeatherIcon.SNOW, 4100, true);
+        lake.advance(4100);
+        assertEquals(.5f, lake.get(WeatherIcon.CLEAR), .001f);
+        assertEquals(.5f, lake.get(WeatherIcon.RAIN), .001f);
+        for (int t = 4100; t <= 12100; t += 50) {
+            lake.advance(t);
+            float sum = 0;
+            for (WeatherIcon icon : WeatherIcon.values()) sum += lake.get(icon);
+            assertEquals(1f, sum, .0001f);
         }
-        assertFalse(pictures.contains(R.drawable.lake_dusk));
-        assertEquals(R.drawable.lake_snow, scenes.pictureFor(WeatherIcon.SNOW, true, false));
-        assertEquals(R.drawable.lake_stars, scenes.pictureFor(WeatherIcon.CLEAR, false, false));
+        assertEquals(1f, lake.get(WeatherIcon.SNOW), .001f);
+        lake.change(WeatherIcon.FOG, 15000, false);
+        assertEquals(1f, lake.get(WeatherIcon.FOG), 0f);
+    }
+
+    @Test public void weatherChangesReuseTheSameLandscape() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            assertTrue(hasScene(activity));
+            var scene = activity.findViewById(R.id.root).getBackground();
+            TextView footer = activity.findViewById(R.id.sky);
+            assertTrue(footer.getText().toString().contains(app.getString(R.string.weather_rain)));
+            controller.pause();
+            weather.edit().putInt("code", 73).apply();
+            controller.resume();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(footer.getText().toString().contains(app.getString(R.string.weather_snow)));
+            assertSame(scene, activity.findViewById(R.id.root).getBackground());
+        }
     }
 
     private static Bitmap frame(Drawable scene) {

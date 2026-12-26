@@ -79,7 +79,6 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private var riseProgress: Float? = null
     private var setProgress: Float? = null
     val isDaylight get() = altitude >= 0f
-    val twilight get() = altitude in -4f..9f
 
     fun update(now: ZonedDateTime, latitude: Double, longitude: Double) {
         val midnight = now.toLocalDate().atStartOfDay(now.zone)
@@ -249,17 +248,20 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         setProgress?.let { marker(it) }
         canvas.save()
         canvas.translate(x(progress), y(altitude))
-        if (isDaylight) {
-            if (!powerSaving) canvas.drawCircle(0f, 0f, 15 * dp, halo)
-            paint.shader = sunlight
-            canvas.drawCircle(0f, 0f, 4f * dp, paint)
-            paint.shader = null
-        } else {
-            paint.color = gold
-            canvas.drawCircle(0f, 0f, 3.2f * dp, paint)
-            paint.color = android.graphics.Color.BLACK
-            canvas.drawCircle(0f, 0f, 1.7f * dp, paint)
+        val light = smooth(-1.2f, 1.2f, altitude)
+        if (!powerSaving && light > 0f) {
+            halo.alpha = (255 * light).toInt()
+            canvas.drawCircle(0f, 0f, 15 * dp, halo)
         }
+        paint.color = gold
+        canvas.drawCircle(0f, 0f, (3.2f + .8f * light) * dp, paint)
+        paint.color = android.graphics.Color.BLACK
+        canvas.drawCircle(0f, 0f, 1.7f * dp * (1f - light), paint)
+        paint.shader = sunlight
+        paint.alpha = (255 * light).toInt()
+        canvas.drawCircle(0f, 0f, 4f * dp, paint)
+        paint.alpha = 255
+        paint.shader = null
         canvas.restore()
     }
 }
