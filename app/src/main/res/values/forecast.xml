@@ -1,0 +1,8 @@
+<resources>
+    <string name="forecast_title">Next 6 hours</string>
+    <string name="forecast_chance">Precipitation</string>
+    <string name="forecast_loading">Loading hourly forecast…</string>
+    <string name="forecast_retry">Hourly forecast unavailable · Tap to retry</string>
+    <string name="forecast_cached">Cached at %1$s · Tap to retry</string>
+    <string name="forecast_probability">%1$d%% chance of precipitation</string>
+</resources>

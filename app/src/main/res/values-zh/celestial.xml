@@ -1,0 +1,24 @@
+<resources>
+    <string name="lunar_new">新月</string>
+    <string name="lunar_waxing_crescent">娥眉月</string>
+    <string name="lunar_first_quarter">上弦月</string>
+    <string name="lunar_waxing_gibbous">盈凸月</string>
+    <string name="lunar_full">满月</string>
+    <string name="lunar_waning_gibbous">亏凸月</string>
+    <string name="lunar_last_quarter">下弦月</string>
+    <string name="lunar_waning_crescent">残月</string>
+    <string name="lunar_illuminated">月面受光比例</string>
+    <string name="lunar_rise">月升</string>
+    <string name="lunar_set">月落</string>
+    <string name="lunar_above">月亮全天在地平线上方</string>
+    <string name="lunar_below">月亮全天在地平线下方</string>
+    <string name="solar_until_rise">距日出</string>
+    <string name="solar_until_set">距日落</string>
+    <string name="solar_polar_day">极昼</string>
+    <string name="solar_polar_night">极夜</string>
+    <string name="solar_daylight">白昼时长</string>
+    <string name="solar_noon">太阳正午</string>
+    <string name="solar_duration">%1$d 小时 %2$d 分</string>
+    <string name="solar_minutes">%1$d 分</string>
+    <string name="solar_under_minute">不足 1 分钟</string>
+</resources>

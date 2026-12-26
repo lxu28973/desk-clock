@@ -1,0 +1,8 @@
+<resources>
+    <string name="forecast_title">未来 6 小时</string>
+    <string name="forecast_chance">降水概率</string>
+    <string name="forecast_loading">正在获取逐小时预报…</string>
+    <string name="forecast_retry">暂时无法获取逐小时预报 · 点此重试</string>
+    <string name="forecast_cached">%1$s 的缓存预报 · 点此重试</string>
+    <string name="forecast_probability">降水概率 %1$d%%</string>
+</resources>

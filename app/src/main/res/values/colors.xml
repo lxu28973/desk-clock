@@ -1,12 +1,12 @@
 <resources>
     <color name="bg">#000000</color>
-    <color name="dialog_background">#1A1917</color>
-    <color name="time">#F7F5EF</color>
-    <color name="secondary">#B6B5B0</color>
-    <color name="accent">#EBC283</color>
+    <color name="dialog_background">#151411</color>
+    <color name="time">#FFF9EE</color>
+    <color name="secondary">#BBB7AE</color>
+    <color name="accent">#F2C783</color>
     <color name="dial_track">#393126</color>
-    <color name="colon">#D9D1C4</color>
-    <color name="sun_track">#625138</color>
+    <color name="colon">#E8BC75</color>
+    <color name="sun_track">#726048</color>
     <color name="horizon">#36342E</color>
     <color name="sun_halo">#99F6AE43</color>
     <color name="sun_core">#FFE5AC</color>

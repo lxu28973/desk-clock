@@ -1,0 +1,19 @@
+<resources>
+    <string name="appearance">表盘设置</string>
+    <string name="digital">数字</string>
+    <string name="hands">指针</string>
+    <string name="seconds_option">显示秒数</string>
+    <string name="second_hand_option">显示秒针</string>
+    <string name="minimal">只显示时间</string>
+    <string name="night_option">定时调暗</string>
+    <string name="from_time">开始\u2002%1$s</string>
+    <string name="until_time">结束\u2002%1$s</string>
+    <string name="same_time">请设置不同的开始和结束时间。</string>
+    <string name="gesture_hint">轻点时间切换明暗。长按时间可打开设置，只显示时间时也能用。</string>
+    <string name="auto_hint">%1$s\n手动切换明暗后，下个定时点会恢复自动调节。</string>
+    <string name="sky_details">日月</string>
+    <string name="place_option">更换地点</string>
+    <string name="weather_sources">当前实况</string>
+    <string name="dismiss_panel">关闭</string>
+    <string name="weekday_period">%1$s\u2002%2$s</string>
+</resources>

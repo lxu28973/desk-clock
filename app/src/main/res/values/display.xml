@@ -1,0 +1,19 @@
+<resources>
+    <string name="appearance">Clock settings</string>
+    <string name="digital">Digital</string>
+    <string name="hands">Analog</string>
+    <string name="seconds_option">Show seconds</string>
+    <string name="second_hand_option">Show second hand</string>
+    <string name="minimal">Clock only</string>
+    <string name="night_option">Auto-dim at night</string>
+    <string name="from_time">Start\u2002%1$s</string>
+    <string name="until_time">End\u2002%1$s</string>
+    <string name="same_time">Choose different start and end times.</string>
+    <string name="gesture_hint">Tap the time to dim or brighten it. Hold the time to open settings, even in clock-only mode.</string>
+    <string name="auto_hint">%1$s\nA tap overrides the schedule until the next switch.</string>
+    <string name="sky_details">Sun and moon</string>
+    <string name="place_option">Change location</string>
+    <string name="weather_sources">Current conditions</string>
+    <string name="dismiss_panel">Close</string>
+    <string name="weekday_period">%1$s\u2002%2$s</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="lunar_new">New moon</string>
+    <string name="lunar_waxing_crescent">Waxing crescent</string>
+    <string name="lunar_first_quarter">First quarter</string>
+    <string name="lunar_waxing_gibbous">Waxing gibbous</string>
+    <string name="lunar_full">Full moon</string>
+    <string name="lunar_waning_gibbous">Waning gibbous</string>
+    <string name="lunar_last_quarter">Last quarter</string>
+    <string name="lunar_waning_crescent">Waning crescent</string>
+    <string name="lunar_illuminated">Illuminated</string>
+    <string name="lunar_rise">Moonrise</string>
+    <string name="lunar_set">Moonset</string>
+    <string name="lunar_above">Above the horizon all day</string>
+    <string name="lunar_below">Below the horizon all day</string>
+    <string name="solar_until_rise">Until sunrise</string>
+    <string name="solar_until_set">Until sunset</string>
+    <string name="solar_polar_day">Polar day</string>
+    <string name="solar_polar_night">Polar night</string>
+    <string name="solar_daylight">Daylight</string>
+    <string name="solar_noon">Solar noon</string>
+    <string name="solar_duration">%1$dh %2$dm</string>
+    <string name="solar_minutes">%1$dm</string>
+    <string name="solar_under_minute">Under 1m</string>
+</resources>

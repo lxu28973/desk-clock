@@ -1,0 +1,57 @@
+package com.example.deskclock;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = {28, 35})
+public class AnalogFaceTest {
+    private final AnalogFace dial = new AnalogFace(RuntimeEnvironment.getApplication());
+
+    private Bitmap draw(int width, int height) {
+        dial.layout(0, 0, width, height);
+        Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        dial.draw(new Canvas(image));
+        return image;
+    }
+
+    @Test public void dialStaysCenteredAndRoundInBothOrientations() {
+        dial.show(15, 0, 0, false);
+        for (int width : new int[]{320, 640}) {
+            int height = 960 - width;
+            Bitmap image = draw(width, height);
+            int x = width / 2;
+            int y = height / 2;
+            assertEquals(0, Color.alpha(image.getPixel(x + 158, y)));
+            assertEquals(0, Color.alpha(image.getPixel(x, y - 158)));
+            assertEquals(255, Color.alpha(image.getPixel(x + 150, y)));
+            assertEquals(255, Color.alpha(image.getPixel(x, y - 150)));
+            // At 3:00 the long hand points up and the short hand to the right.
+            assertTrue(Color.red(image.getPixel(x, y - 82)) > 120);
+            assertTrue(Color.red(image.getPixel(x + 48, y)) > 120);
+            assertTrue(Color.red(image.getPixel(x - 48, y)) < 60);
+        }
+    }
+
+    @Test public void secondsOnlyAffectDialWhenEnabled() {
+        dial.show(0, 0, 0, false);
+        Bitmap midnight = draw(320, 320);
+        dial.show(12, 0, 45, false);
+        assertTrue(midnight.sameAs(draw(320, 320)));
+        dial.show(12, 0, 45, true);
+        assertTrue(Color.red(draw(320, 320).getPixel(100, 160)) > 120);
+        dial.show(12, 0, 45, false);
+        assertTrue(midnight.sameAs(draw(320, 320)));
+    }
+}

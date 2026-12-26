@@ -4,62 +4,108 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:keepScreenOn="true"
-    android:orientation="vertical">
+    android:baselineAligned="false"
+    android:orientation="horizontal">
 
-    <com.example.deskclock.SkyView
-        android:id="@+id/sky_map"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/sun_height"
-        android:paddingHorizontal="@dimen/edge_space"
-        android:paddingTop="8dp"
+    <com.example.deskclock.AnalogFace
+        android:id="@+id/side_dial"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.47"
+        android:layout_marginVertical="12dp"
+        android:layout_marginStart="14dp"
         android:visibility="gone" />
 
-    <FrameLayout
-        android:id="@+id/content"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:paddingHorizontal="@dimen/edge_space">
-
-        <include layout="@layout/clock_digits" />
-    </FrameLayout>
-
     <LinearLayout
-        android:id="@+id/date_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/edge_space">
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.53"
+        android:orientation="vertical">
+
+        <com.example.deskclock.SkyView
+            android:id="@+id/sky_map"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/sun_height"
+            android:paddingHorizontal="@dimen/edge_space"
+            android:paddingTop="8dp"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:paddingHorizontal="@dimen/edge_space">
+
+            <include android:id="@+id/digits" layout="@layout/clock_digits" />
+
+            <com.example.deskclock.AnalogFace
+                android:id="@+id/analog"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_marginVertical="8dp"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <TextView
-            android:id="@+id/date"
+            android:id="@+id/period"
             style="@style/ClockSecondary"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="@dimen/date_size" />
+            android:layout_marginBottom="18dp"
+            android:gravity="center"
+            android:textColor="@color/accent"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/date_row"
+            android:minHeight="34dp"
+            android:contentDescription="@string/appearance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/edge_space">
+
+            <TextView
+                android:id="@+id/date"
+                style="@style/ClockSecondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="@dimen/date_size" />
+
+            <TextView
+                android:id="@+id/weekday"
+                style="@style/ClockSecondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:drawableStart="@drawable/date_separator"
+                android:drawablePadding="12dp"
+                android:textColor="@color/accent"
+                android:textSize="@dimen/date_size" />
+
+            <ImageView
+                android:id="@+id/settings_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="14dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_tune" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/weekday"
-            style="@style/ClockSecondary"
-            android:layout_width="wrap_content"
+            android:id="@+id/sky"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:drawableStart="@drawable/date_separator"
-            android:drawablePadding="12dp"
-            android:textSize="@dimen/date_size" />
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="12dp"
+            android:paddingVertical="6dp"
+            android:breakStrategy="balanced"
+            android:lineSpacingExtra="4dp"
+            android:gravity="center"
+            android:textColor="@color/secondary"
+            android:textSize="15sp" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/sky"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="10dp"
-        android:paddingVertical="6dp"
-        android:breakStrategy="balanced"
-        android:lineSpacingExtra="4dp"
-        android:gravity="center"
-        android:textColor="@color/secondary"
-        android:textSize="15sp" />
 </LinearLayout>

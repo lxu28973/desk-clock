@@ -89,7 +89,7 @@ internal class Weather(
         val km = prefs.getFloat("station_km", Float.NaN)
         val temperature = context.getString(R.string.short_temperature, prefs.getFloat("temperature", 0f).roundToInt())
         val code = prefs.getInt("code", -1)
-        val (name, icon) = condition(code)
+        val (name, icon) = weatherCondition(code)
         val condition = name?.let { context.getString(it) }
         val apparent = prefs.getFloat("apparent_temperature", Float.NaN)
             .takeIf { it.isFinite() }?.let { context.getString(R.string.feels_like, it.roundToInt()) }
@@ -117,20 +117,20 @@ internal class Weather(
         }.joinToString("\n")
         return ConditionsText(headline, details, listOfNotNull(wind, uv), icon)
     }
+}
 
-    private fun condition(code: Int) = when (code) {
-        0 -> R.string.weather_clear to WeatherIcon.CLEAR
-        1 -> R.string.weather_mostly_clear to WeatherIcon.PARTLY_CLOUDY
-        2 -> R.string.weather_partly_cloudy to WeatherIcon.PARTLY_CLOUDY
-        3 -> R.string.weather_overcast to WeatherIcon.CLOUD
-        45, 48 -> R.string.weather_fog to WeatherIcon.FOG
-        51, 53, 55 -> R.string.weather_drizzle to WeatherIcon.RAIN
-        56, 57, 66, 67 -> R.string.weather_freezing_rain to WeatherIcon.RAIN
-        61, 63, 65 -> R.string.weather_rain to WeatherIcon.RAIN
-        71, 73, 75, 77 -> R.string.weather_snow to WeatherIcon.SNOW
-        80, 81, 82 -> R.string.weather_showers to WeatherIcon.RAIN
-        85, 86 -> R.string.weather_snow_showers to WeatherIcon.SNOW
-        95, 96, 99 -> R.string.weather_storm to WeatherIcon.STORM
-        else -> (if (code >= 0) R.string.weather_unknown else null) to null
-    }
+internal fun weatherCondition(code: Int) = when (code) {
+    0 -> R.string.weather_clear to WeatherIcon.CLEAR
+    1 -> R.string.weather_mostly_clear to WeatherIcon.PARTLY_CLOUDY
+    2 -> R.string.weather_partly_cloudy to WeatherIcon.PARTLY_CLOUDY
+    3 -> R.string.weather_overcast to WeatherIcon.CLOUD
+    45, 48 -> R.string.weather_fog to WeatherIcon.FOG
+    51, 53, 55 -> R.string.weather_drizzle to WeatherIcon.RAIN
+    56, 57, 66, 67 -> R.string.weather_freezing_rain to WeatherIcon.RAIN
+    61, 63, 65 -> R.string.weather_rain to WeatherIcon.RAIN
+    71, 73, 75, 77 -> R.string.weather_snow to WeatherIcon.SNOW
+    80, 81, 82 -> R.string.weather_showers to WeatherIcon.RAIN
+    85, 86 -> R.string.weather_snow_showers to WeatherIcon.SNOW
+    95, 96, 99 -> R.string.weather_storm to WeatherIcon.STORM
+    else -> (if (code >= 0) R.string.weather_unknown else null) to null
 }

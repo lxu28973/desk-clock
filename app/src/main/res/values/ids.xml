@@ -1,0 +1,11 @@
+<resources>
+    <item type="id" name="face_digital" />
+    <item type="id" name="face_analog" />
+    <item type="id" name="show_seconds" />
+    <item type="id" name="clock_only" />
+    <item type="id" name="auto_dim" />
+    <item type="id" name="dim_start" />
+    <item type="id" name="dim_end" />
+    <item type="id" name="panel_close" />
+    <item type="id" name="change_place" />
+</resources>

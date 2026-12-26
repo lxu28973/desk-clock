@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.LinearGradient
 import android.graphics.Rect
+import android.graphics.Shader
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -54,6 +56,16 @@ class MainActivity : Activity() {
     private lateinit var date: TextView
     private lateinit var weekday: TextView
     private var use24h = true
+    private lateinit var analog: AnalogFace
+    private lateinit var digits: View
+    private lateinit var sideDial: AnalogFace
+    private val split get() = options.analog && !options.minimal &&
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private lateinit var options: DisplayOptions
+    private var sheet: ClockSheet? = null
+    private var sheetId = 0
+    private var currentDetails: TextView? = null
+    private var dimmed: Boolean? = null
 
     private val airQuality by lazy { AirQuality(this) { updateSky(ZonedDateTime.now()) } }
     private val weather by lazy { Weather(this) { updateSky(ZonedDateTime.now()) } }
@@ -79,8 +91,9 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             updateClock()
-            // 对齐到下一个整秒，避免秒数跳变不均匀
-            val delay = 1000 - (System.currentTimeMillis() % 1000)
+            // 关闭秒数时只在整分刷新。
+            val interval = if (options.seconds) 1_000L else 60_000L
+            val delay = interval - System.currentTimeMillis() % interval
             handler.postAtTime(this, SystemClock.uptimeMillis() + delay)
         }
     }
@@ -90,7 +103,7 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             buildFormatters()
             lastMinute = -1
-            updateClock()
+            restartTicker()
         }
     }
 
@@ -98,6 +111,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        options = DisplayOptions(getPreferences(MODE_PRIVATE))
+        analog = findViewById(R.id.analog)
+        sideDial = findViewById(R.id.side_dial)
+        digits = findViewById(R.id.digits)
         root = findViewById(R.id.root)
         dateRow = findViewById(R.id.date_row)
         content = findViewById(R.id.content)
@@ -108,7 +125,7 @@ class MainActivity : Activity() {
         weekday = findViewById(R.id.weekday)
 
         skyMap = findViewById(R.id.sky_map)
-        skyMap.setOnClickListener { toggleDim() }
+        skyMap.setOnClickListener { showCelestial() }
         skyMap.setOnLongClickListener { showLocationDialog(); true }
         sky = findViewById(R.id.sky)
         sky.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
@@ -135,7 +152,9 @@ class MainActivity : Activity() {
 
         // 点击屏幕切换夜间暗光模式
         root.setOnClickListener { toggleDim() }
-        applyDim()
+        root.setOnLongClickListener { showOptions(); true }
+        dateRow.setOnClickListener { showOptions() }
+        applyAppearance()
 
         buildFormatters()
         val prefs = getPreferences(MODE_PRIVATE)
@@ -143,6 +162,14 @@ class MainActivity : Activity() {
         awaitingPermission = savedInstanceState?.getBoolean("awaitingPermission") == true
         if (!prefs.contains("latitude") && !prefs.getBoolean("askedLocation", false)) {
             requestPhoneLocation()
+        }
+        val restore = savedInstanceState?.getInt("sheet")
+        if (restore != null && restore != 0) root.post {
+            if (started && locating == null && !isFinishing) when (restore) {
+                R.string.appearance -> showOptions()
+                R.string.conditions_details -> showConditions()
+                R.string.sky_details -> showCelestial()
+            }
         }
     }
 
@@ -154,6 +181,7 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putInt("sheet", sheetId)
         outState.putString("locationMode", locating?.name)
         outState.putBoolean("awaitingPermission", awaitingPermission)
     }
@@ -179,10 +207,14 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_DATE_CHANGED)
         })
         buildFormatters()
+        restartTicker()
+    }
+
+    private fun restartTicker() {
         lastMinute = -1
         handler.removeCallbacks(ticker)
         ticker.run()
-        root.post { fitTimeSize() }
+        root.post { fitTimeSize(); fitDateSize() }
     }
 
     override fun onPause() {
@@ -220,23 +252,45 @@ class MainActivity : Activity() {
             hours.text = if (is24h) twoDigits[hour] else "%d".format(hour)
             minutes.text = twoDigits[now.minute]
             dayPeriod = if (is24h) "" else now.format(amPmFormatter)
+            val period = findViewById<TextView>(R.id.period)
+            period.visibility = if (options.minimal && !use24h && !options.seconds && !options.analog)
+                View.VISIBLE else View.GONE
+            period.text = dayPeriod
             val today = now.format(dateFormatter)
-            if (date.text.toString() != today) {
+            val day = weekdayFormatter.format(now)
+            val dayLabel = if (!use24h && (!options.seconds || options.analog))
+                getString(R.string.weekday_period, day, dayPeriod) else day
+            if (date.text.toString() != today || weekday.text.toString() != dayLabel) {
                 date.text = today
-                weekday.text = now.format(weekdayFormatter)
+                weekday.text = dayLabel
+                dateRow.contentDescription = "$today  ${weekday.text}  ${getString(R.string.appearance)}"
                 dateRow.post { fitDateSize() }
+            }
+            applyDim(now)
+            if (options.analog) {
+                val dial = if (split) sideDial else analog
+                dial.contentDescription = DateFormat.getTimeFormat(this).format(java.util.Date.from(now.toInstant()))
             }
             updateSky(now)
             shiftForBurnIn(now.toEpochSecond() / 60)
         }
-        seconds.show(now.second, twoDigits[now.second], dayPeriod)
+        if (options.analog) {
+            val dial = if (split) sideDial else analog
+            dial.show(now.hour, now.minute, now.second, options.seconds)
+        } else if (options.seconds) seconds.show(now.second, twoDigits[now.second], dayPeriod)
     }
 
     private fun updateSky(now: ZonedDateTime) {
         val prefs = getPreferences(MODE_PRIVATE)
         val lat = prefs.getString("latitude", null)?.toDoubleOrNull()
         val lon = prefs.getString("longitude", null)?.toDoubleOrNull()
-        skyMap.visibility = if (lat != null && lon != null) View.VISIBLE else View.GONE
+        val onlyTime = options.minimal && locating == null
+        sky.visibility = if (onlyTime) View.GONE else View.VISIBLE
+        skyMap.visibility = if (!onlyTime && lat != null && lon != null) View.VISIBLE else View.GONE
+        if (onlyTime) {
+            skyLocation = null
+            return
+        }
         skyLocation = null
         if (locating != null) {
             if (lat != null && lon != null) skyMap.update(now, lat, lon)
@@ -255,7 +309,8 @@ class MainActivity : Activity() {
     private fun showWeather(lat: Double, lon: Double) {
         val forecast = weather.current(lat, lon)
         val air = airQuality.current(lat, lon)
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        currentDetails?.let { renderDetails(it, forecast, air) }
+        val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val text = SpannableStringBuilder()
         forecast.icon?.let {
             text.append("\u00a0", WeatherIconSpan(this, it, skyMap.isDaylight), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -281,22 +336,93 @@ class MainActivity : Activity() {
         sky.text = text
     }
 
-    private fun showConditions() {
-        val (lat, lon) = skyLocation ?: return
-        val message = buildSpannedString {
-            append(weather.current(lat, lon).details)
-            append("\n\n")
-            append(airQuality.current(lat, lon).details)
-            append("\n\n")
+    private fun renderDetails(label: TextView, forecast: ConditionsText, air: ConditionsText) {
+        label.text = buildSpannedString {
+            fun details(value: String) {
+                value.lines().forEach { line ->
+                    if ('°' in line || "AQI" in line) {
+                        color(getColor(R.color.time)) { append(line) }
+                    } else append(line)
+                    append('\n')
+                }
+            }
+            details(forecast.details)
+            append('\n')
+            details(air.details)
+            append('\n')
             append(getText(R.string.weather_credit))
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.conditions_details)
-            .setMessage(message)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-        dialog.findViewById<TextView>(android.R.id.message)?.movementMethod =
-            LinkMovementMethod.getInstance()
+    }
+
+    private fun openSheet(title: Int, onDismiss: () -> Unit = {}, setup: ClockSheet.() -> Unit) {
+        if (sheet != null || locationDialog != null) return
+        val panel = ClockSheet(this, title)
+        sheet = panel
+        sheetId = title
+        panel.setOnDismissListener {
+            onDismiss()
+            if (sheet === panel) {
+                sheet = null
+                sheetId = 0
+            }
+        }
+        panel.setup()
+        panel.show()
+    }
+
+    private fun showConditions() {
+        val (lat, lon) = skyLocation ?: return
+        var forecast: ForecastPanel? = null
+        openSheet(R.string.conditions_details, {
+            forecast?.close()
+            currentDetails = null
+        }) {
+            val panel = ForecastPanel(context, lat, lon)
+            forecast = panel
+            add(panel)
+            divider()
+            caption(R.string.weather_sources)
+            val details = TextView(context).apply {
+                id = android.R.id.message
+                textSize = if (wide) 14f else 15f
+                setTextColor(getColor(R.color.secondary))
+                setLinkTextColor(getColor(R.color.accent))
+                setLineSpacing(resources.displayMetrics.density * (if (wide) 1 else 3), 1f)
+                movementMethod = LinkMovementMethod.getInstance()
+            }
+            renderDetails(details, weather.current(lat, lon), airQuality.current(lat, lon))
+            currentDetails = details
+            add(details, 7)
+            placeButton { showLocationDialog() }
+        }
+    }
+
+    private fun showCelestial() {
+        val (lat, lon) = skyLocation ?: return
+        openSheet(R.string.sky_details) {
+            add(CelestialPanel(context, lat, lon))
+            placeButton { showLocationDialog() }
+        }
+    }
+
+    private fun showOptions() {
+        if (locating != null) finishLocation()
+        openSheet(R.string.appearance) {
+            controls(options) {
+                applyAppearance()
+                restartTicker()
+            }
+            placeButton { showLocationDialog() }
+        }
+    }
+
+    private fun applyAppearance() {
+        sideDial.visibility = if (split) View.VISIBLE else View.GONE
+        analog.visibility = if (options.analog && !split) View.VISIBLE else View.GONE
+        digits.visibility = if (options.analog && !split) View.GONE else View.VISIBLE
+        dateRow.visibility = if (options.minimal) View.GONE else View.VISIBLE
+        seconds.visibility = if (options.seconds && !options.analog) View.VISIBLE else View.GONE
+        applyDim(ZonedDateTime.now())
     }
 
     private fun requestPhoneLocation(mode: LocationMode = LocationMode.APPROXIMATE) {
@@ -444,6 +570,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        sheet?.dismiss()
         dismissLocationDialog()
         airQuality.close()
         weather.close()
@@ -451,7 +578,8 @@ class MainActivity : Activity() {
     }
 
     private fun fitDateSize() {
-        val width = dateRow.width - dateRow.paddingLeft - dateRow.paddingRight -
+        val icon = findViewById<View>(R.id.settings_icon)
+        val width = dateRow.width - icon.measuredWidth - icon.marginStart - dateRow.paddingLeft - dateRow.paddingRight -
             weekday.marginStart - weekday.compoundPaddingStart
         if (width <= 0 || date.text.isEmpty()) return
         val maxSize = resources.getDimension(R.dimen.date_size)
@@ -464,25 +592,31 @@ class MainActivity : Activity() {
 
     // 日出日落、日期、天气各自占用实际高度，数字只使用中间的剩余空间。
     private fun fitTimeSize() {
+        if (options.analog && !split) return
         val availW = (content.width - content.paddingLeft - content.paddingRight).toFloat()
-        val availH = content.height.toFloat() - 4 * resources.displayMetrics.density
+        val availH = content.height.toFloat() - (if (options.minimal) 18 else 4) * resources.displayMetrics.density
         if (availW <= 0 || availH <= 0) return
 
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val dialRatio = if (landscape) 0.43f else 0.32f
+        val showDial = options.seconds && !options.analog
+        val dialRatio = if (!showDial) 0f else if (landscape) 0.46f else 0.36f
         val probe = 100f
         val paint = TextPaint(hours.paint).apply { textSize = probe }
         val line = (paint.descent() - paint.ascent()) / probe
         val pair = twoDigits[0]
         val digitsWidth = paint.measureText(if (landscape) "$pair:$pair" else pair) / probe
         val byWidth = if (landscape) {
-            (availW - seconds.marginStart) / (digitsWidth + dialRatio)
+            (availW - (if (showDial) seconds.marginStart else 0)) / (digitsWidth + dialRatio)
         } else availW / digitsWidth
         val byHeight = if (landscape) availH / line else availH / (2 * line + dialRatio)
         val size = minOf(byWidth * 0.97f, byHeight).coerceAtLeast(1f)
         hours.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
         minutes.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        seconds.fit(size * dialRatio, use24h)
+        val fill = LinearGradient(0f, size * 0.05f, 0f, size * 0.98f,
+            0xfffffcf6.toInt(), 0xffeadbc3.toInt(), Shader.TileMode.CLAMP)
+        hours.paint.shader = fill
+        minutes.paint.shader = fill
+        if (showDial) seconds.fit(size * dialRatio, use24h)
         if (landscape) {
             // 字体里的冒号通常偏下，按字形的实际边界与数字居中。
             val colon = findViewById<TextView>(R.id.colon)
@@ -495,8 +629,9 @@ class MainActivity : Activity() {
             colon.translationY = (center - bounds.centerY()) * colon.scaleY
         } else {
             // 收紧两行大数字之间的留白，给秒数和日期多留一点间隔。
-            minutes.translationY = -0.12f * size
-            seconds.translationY = minutes.translationY
+            hours.translationY = 0.028f * size
+            minutes.translationY = -0.028f * size
+            seconds.translationY = -0.02f * size
         }
     }
 
@@ -508,13 +643,15 @@ class MainActivity : Activity() {
     }
 
     private fun toggleDim() {
-        val prefs = getPreferences(Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_DIM, !prefs.getBoolean(KEY_DIM, false)).apply()
-        applyDim()
+        val now = ZonedDateTime.now()
+        options.toggle(now)
+        applyDim(now)
     }
 
-    private fun applyDim() {
-        val dim = getPreferences(Context.MODE_PRIVATE).getBoolean(KEY_DIM, false)
+    private fun applyDim(now: ZonedDateTime) {
+        val dim = options.dimmed(now)
+        if (dimmed == dim) return
+        dimmed = dim
         root.alpha = if (dim) 0.4f else 1f
         window.attributes = window.attributes.apply {
             screenBrightness = if (dim) 0.02f
@@ -532,6 +669,5 @@ class MainActivity : Activity() {
 
     companion object {
         private const val LOCATION_PERMISSION_REQUEST = 1
-        private const val KEY_DIM = "dim"
     }
 }

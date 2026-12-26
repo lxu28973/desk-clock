@@ -35,6 +35,8 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
             android.graphics.Color.TRANSPARENT, Shader.TileMode.CLAMP)
     }
     private val curve = Path()
+    private val scenery = Horizon()
+    private val moon = CelestialMoon()
     private val altitudes = FloatArray(97)
     private var start: ZonedDateTime? = null
     private var lat = Double.NaN
@@ -74,6 +76,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         }
         progress = fraction(midnight, now)
         altitude = elevation(now)
+        if (!isDaylight) moon.update(now, latitude)
         invalidate()
     }
 
@@ -143,9 +146,21 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         fun x(fraction: Float) = left + span * fraction
         fun y(angle: Float) = mid - amplitude * angle / 90f
 
+        scenery.draw(canvas, left, mid, span, amplitude + 4 * dp, isDaylight, progress, dp)
+        if (!isDaylight && span >= 100 * dp) {
+            // The moon is a phase icon, separate from the solar altitude marker.
+            moon.draw(canvas, x(.16f), mid - amplitude * .77f, 6.8f * dp)
+        }
         paint.strokeWidth = 0.75f * dp
         paint.color = horizon
         canvas.drawLine(left, mid, left + span, mid, paint)
+        if (span >= 200 * dp) {
+            for (hour in 1..23) {
+                val tick = x(hour / 24f)
+                val h = (if (hour % 6 == 0) 3f else 1.4f) * dp
+                canvas.drawLine(tick, mid - h, tick, mid + h, paint)
+            }
+        }
         curve.rewind()
         curve.moveTo(left, y(altitudes.first()))
         for (i in 1..altitudes.lastIndex) {
@@ -170,9 +185,16 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         setProgress?.let { marker(it) }
         canvas.save()
         canvas.translate(x(progress), y(altitude))
-        canvas.drawCircle(0f, 0f, 13 * dp, halo)
-        paint.color = core
-        canvas.drawCircle(0f, 0f, 4f * dp, paint)
+        if (isDaylight) {
+            canvas.drawCircle(0f, 0f, 13 * dp, halo)
+            paint.color = core
+            canvas.drawCircle(0f, 0f, 4.3f * dp, paint)
+        } else {
+            paint.color = gold
+            canvas.drawCircle(0f, 0f, 3.2f * dp, paint)
+            paint.color = android.graphics.Color.BLACK
+            canvas.drawCircle(0f, 0f, 1.7f * dp, paint)
+        }
         canvas.restore()
     }
 }
