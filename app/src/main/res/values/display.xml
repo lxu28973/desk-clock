@@ -2,6 +2,10 @@
     <string name="appearance">Clock settings</string>
     <string name="digital">Digital</string>
     <string name="hands">Analog</string>
+    <string name="face_flip">Flip</string>
+    <string name="face_amber">Amber</string>
+    <string name="face_star">Luna</string>
+    <string name="face_mint">Mint</string>
     <string name="seconds_option">Show seconds</string>
     <string name="second_hand_option">Show second hand</string>
     <string name="power_saving">Power saving</string>

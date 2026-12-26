@@ -17,9 +17,26 @@ internal data class NightHours(val start: Int, val end: Int) {
     }
 }
 
+/** Stable keys survive changes to the order or language of the selection grid. */
+internal enum class ClockFace(val key: String, val label: Int, val id: Int, val analog: Boolean) {
+    DIGITAL("digital", R.string.digital, R.id.face_digital, false),
+    FLIP("flip", R.string.face_flip, R.id.face_flip, false),
+    AMBER("amber", R.string.face_amber, R.id.face_amber, false),
+    ANALOG("analog", R.string.hands, R.id.face_analog, true),
+    STAR("star", R.string.face_star, R.id.face_star, true),
+    MINT("mint", R.string.face_mint, R.id.face_mint, true);
+
+    val customDigits get() = this == FLIP || this == AMBER
+}
+
 internal class DisplayOptions(private val prefs: SharedPreferences) {
-    var analog = prefs.getBoolean("analog", false)
-        set(value) { field = value; prefs.edit().putBoolean("analog", value).apply() }
+    var face = prefs.getString("face", null)?.let { key -> ClockFace.entries.find { it.key == key } }
+        ?: if (prefs.getBoolean("analog", false)) ClockFace.ANALOG else ClockFace.DIGITAL
+        set(value) {
+            field = value
+            prefs.edit().putString("face", value.key).putBoolean("analog", value.analog).apply()
+        }
+    val analog get() = face.analog
     var seconds = prefs.getBoolean("seconds", true)
         set(value) { field = value; prefs.edit().putBoolean("seconds", value).apply() }
     var powerSaving = prefs.getBoolean("powerSaving", false)

@@ -136,6 +136,84 @@ public class ClockControlsTest {
         }
     }
 
+    @Test public void olderSettingsAndUnknownKeysKeepThePreviousClockType() {
+        var prefs = app.getSharedPreferences("MainActivity", 0);
+        assertEquals(ClockFace.DIGITAL, new DisplayOptions(prefs).getFace());
+        prefs.edit().putBoolean("analog", true).putBoolean("seconds", false).apply();
+        assertEquals(ClockFace.ANALOG, new DisplayOptions(prefs).getFace());
+        prefs.edit().putString("face", "unknown").apply();
+        assertEquals(ClockFace.ANALOG, new DisplayOptions(prefs).getFace());
+        for (var face : ClockFace.values()) {
+            new DisplayOptions(prefs).setFace(face);
+            assertEquals(face, new DisplayOptions(prefs).getFace());
+            assertEquals(face.getAnalog(), prefs.getBoolean("analog", !face.getAnalog()));
+            assertFalse(new DisplayOptions(prefs).getShowSeconds());
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void eachPreviewSelectsExactlyOneFaceAndPreservesProtection() {
+        var prefs = app.getSharedPreferences("MainActivity", 0);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            activity.findViewById(R.id.date_row).performClick();
+            var settings = shown();
+            click(settings, R.id.power_saving);
+            for (var face : ClockFace.values()) {
+                click(settings, face.getId());
+                for (var tile : ClockFace.values()) {
+                    assertEquals(tile == face, settings.findViewById(tile.getId()).isSelected());
+                }
+                assertEquals(face, new DisplayOptions(prefs).getFace());
+                assertEquals(60_000L, new DisplayOptions(prefs).getTickMillis());
+                assertFalse(settings.findViewById(R.id.show_seconds).isEnabled());
+                assertEquals(face.getAnalog(), activity.findViewById(R.id.analog).isShown());
+                assertEquals(face.getCustomDigits(), activity.findViewById(R.id.custom_digits).isShown());
+                assertEquals(face == ClockFace.DIGITAL, activity.findViewById(R.id.hours).isShown());
+                assertEquals(.88f, activity.findViewById(R.id.root).getScaleX(), .001f);
+            }
+            click(settings, R.id.face_flip);
+            click(settings, R.id.panel_close);
+            controller.recreate();
+            activity = controller.get();
+            idle();
+            assertTrue(activity.findViewById(R.id.custom_digits).isShown());
+            activity.findViewById(R.id.root).performLongClick();
+            settings = shown();
+            assertTrue(settings.findViewById(R.id.face_flip).isSelected());
+            click(settings, R.id.power_saving);
+            assertEquals(1_000L, new DisplayOptions(prefs).getTickMillis());
+            assertEquals(ClockFace.FLIP, new DisplayOptions(prefs).getFace());
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-rUS-w640dp-h320dp-land-xhdpi")
+    public void landscapeSwitchesBetweenSplitAndClockOnlyWithTwelveHourTime() {
+        Settings.System.putString(app.getContentResolver(), Settings.System.TIME_12_24, "12");
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            activity.findViewById(R.id.date_row).performClick();
+            var settings = shown();
+            click(settings, R.id.power_saving);
+            for (var face : ClockFace.values()) {
+                click(settings, face.getId());
+                assertEquals(face.getAnalog(), activity.findViewById(R.id.side_dial).isShown());
+                assertEquals(!face.getCustomDigits(), activity.findViewById(R.id.hours).isShown());
+                assertEquals(face.getCustomDigits(), activity.findViewById(R.id.custom_digits).isShown());
+                click(settings, R.id.clock_only);
+                assertFalse(activity.findViewById(R.id.side_dial).isShown());
+                assertEquals(face.getAnalog(), activity.findViewById(R.id.analog).isShown());
+                assertEquals(!face.getCustomDigits(), activity.findViewById(R.id.period).isShown());
+                if (face.getCustomDigits()) {
+                    var time = activity.findViewById(R.id.custom_digits).getContentDescription().toString();
+                    assertTrue(time, time.contains("AM") || time.contains("PM"));
+                }
+                click(settings, R.id.clock_only);
+            }
+        }
+    }
+
     @Test public void nightOverrideExpiresAtNextBoundaryAndPreservesManualSetting() {
         var prefs = app.getSharedPreferences("MainActivity", 0);
         var display = new DisplayOptions(prefs);

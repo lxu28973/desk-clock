@@ -142,6 +142,25 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         }
     }
 
+    private val stars by lazy { StarDial() }
+    private val mint by lazy { BauhausDial() }
+    private var style = ClockFace.ANALOG
+    private var protectedMode = false
+
+    internal fun configure(face: ClockFace, protect: Boolean) {
+        if (style == face && protectedMode == protect) return
+        style = face
+        protectedMode = protect
+        invalidate()
+    }
+
+    internal fun updateMoon(now: java.time.ZonedDateTime, latitude: Double) {
+        if (style == ClockFace.STAR) {
+            stars.update(now, latitude)
+            invalidate()
+        }
+    }
+
     private val shortHand = Hand(80f, 7.5f)
     private val longHand = Hand(126f, 5f)
     private var minutes = -1
@@ -162,7 +181,17 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         canvas.save()
         canvas.translate((width + paddingLeft - paddingRight) / 2f, (height + paddingTop - paddingBottom) / 2f)
         canvas.scale(scale, scale)
-        drawDial(canvas, scale * 320f < 120f * resources.displayMetrics.density)
+        val compact = scale * 320f < 120f * resources.displayMetrics.density
+        when (style) {
+            ClockFace.STAR -> stars.draw(canvas, minutes, seconds, compact, protectedMode)
+            ClockFace.MINT -> mint.draw(canvas, minutes, seconds, compact, protectedMode)
+            else -> drawClassic(canvas, compact)
+        }
+        canvas.restore()
+    }
+
+    private fun drawClassic(canvas: Canvas, compact: Boolean) {
+        drawDial(canvas, compact)
         val elapsed = minutes + seconds.coerceAtLeast(0) / 60f
         drawHand(canvas, shortHand, elapsed * 0.5f)
         drawHand(canvas, longHand, (elapsed % 60f) * 6f)
@@ -177,7 +206,6 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         brush.shader = null
         brush.color = 0xff51361b.toInt()
         canvas.drawCircle(0f, 0f, 2.2f, brush)
-        canvas.restore()
     }
 
     private fun drawDial(canvas: Canvas, compact: Boolean) {

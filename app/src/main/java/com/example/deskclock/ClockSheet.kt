@@ -201,9 +201,9 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         super.dismiss()
     }
 
-    private fun faceChoice(analog: Boolean, preview: View): FrameLayout {
-        val name = context.getString(if (analog) R.string.hands else R.string.digital)
-        val caption = label(name, 14f)
+    private fun faceChoice(face: ClockFace, preview: View): FrameLayout {
+        val name = context.getString(face.label)
+        val caption = label(name, 13f)
         val badge = ImageView(context).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setImageResource(R.drawable.ic_clock_selected)
@@ -229,20 +229,20 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 info.isChecked = isSelected
             }
         }.apply {
-            id = if (analog) R.id.face_analog else R.id.face_digital
+            id = face.id
             contentDescription = name
             isFocusable = true
             addView(LinearLayout(context).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(5), dp(10), dp(5), dp(9))
-                addView(preview, LayoutParams(MATCH_PARENT, dp(56)))
-                addView(caption, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+                setPadding(dp(6), dp(6), dp(6), dp(5))
+                addView(preview, LayoutParams(MATCH_PARENT, dp(if (wide) 42 else 50)))
+                addView(caption, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
             }, MATCH_PARENT, WRAP_CONTENT)
-            addView(badge, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(8)
-                marginEnd = dp(8)
+            addView(badge, FrameLayout.LayoutParams(dp(12), dp(12), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(5)
+                marginEnd = dp(5)
             })
         }
     }
@@ -252,51 +252,75 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             LayoutParams(MATCH_PARENT, hairline).apply { marginStart = dp(30) })
     }
 
-    fun controls(options: DisplayOptions, refresh: () -> Unit) {
-        val faces = LinearLayout(context)
-        val analog = AnalogFace(context)
-        val dial = label("36", 9f, gold).apply {
-            background = panel(0, 10, gold)
+    fun controls(options: DisplayOptions, latitude: Double, refresh: () -> Unit) {
+        val dial = label("36", 7f, gold).apply {
+            background = panel(0, 9, gold)
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 9f)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 7f)
         }
         val digital = LinearLayout(context).apply {
             gravity = Gravity.CENTER
             isBaselineAligned = false
-            setPaddingRelative(dp(3), 0, dp(3), 0)
             addView(label("", 30f).apply {
                 text = SpannableStringBuilder("10:08").apply { setSpan(ForegroundColorSpan(gold), 2, 3, 0) }
                 typeface = resources.getFont(R.font.clock_digits)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                setAutoSizeTextTypeUniformWithConfiguration(10, 31, 1, TypedValue.COMPLEX_UNIT_DIP)
-            }, LayoutParams(0, dp(44), 1f))
-            addView(dial, LayoutParams(dp(19), dp(19)).apply {
-                marginStart = dp(3)
-                marginEnd = dp(6)
-            })
+                setAutoSizeTextTypeUniformWithConfiguration(8, 26, 1, TypedValue.COMPLEX_UNIT_DIP)
+            }, LayoutParams(0, MATCH_PARENT, 1f))
+            addView(dial, LayoutParams(dp(15), dp(15)).apply { marginStart = dp(2) })
         }
-        val previews = listOf(faceChoice(false, digital), faceChoice(true, analog))
+        val now = java.time.ZonedDateTime.now()
+        val previews = ClockFace.entries.associateWith { face ->
+            when {
+                face.analog -> AnalogFace(context).apply {
+                    configure(face, false)
+                    updateMoon(now, latitude)
+                }
+                face.customDigits -> DigitalFace(context)
+                else -> digital
+            }
+        }
+        val tiles = previews.mapValues { (face, preview) -> faceChoice(face, preview) }
         lateinit var seconds: Switch
         fun syncFace() {
-            previews.forEachIndexed { index, face -> face.isSelected = (index == 1) == options.analog }
+            tiles.forEach { (face, tile) -> tile.isSelected = options.face == face }
             seconds.setText(if (options.analog) R.string.second_hand_option else R.string.seconds_option)
         }
         fun syncSeconds() {
             seconds.isEnabled = !options.powerSaving
             seconds.isChecked = options.showSeconds
-            analog.show(10, 8, 36, options.showSeconds)
             dial.visibility = if (options.showSeconds) View.VISIBLE else View.GONE
-        }
-        previews.forEachIndexed { index, face ->
-            faces.addView(face, LayoutParams(0, WRAP_CONTENT, 1f).apply { if (index == 1) marginStart = dp(12) })
-            face.setOnClickListener {
-                options.analog = index == 1
-                syncFace()
-                refresh()
+            previews.forEach { (face, view) ->
+                when (view) {
+                    is AnalogFace -> {
+                        view.configure(face, options.powerSaving)
+                        view.show(10, 8, 36, options.showSeconds)
+                    }
+                    is DigitalFace -> {
+                        view.configure(face, stacked = false, protect = options.powerSaving)
+                        view.show("10", "08", if (options.showSeconds) "36" else "", "")
+                    }
+                }
             }
         }
-        add(faces)
+        ClockFace.entries.chunked(3).forEachIndexed { rowIndex, faces ->
+            val row = LinearLayout(context).apply { isBaselineAligned = false }
+            faces.forEachIndexed { index, face ->
+                val tile = tiles.getValue(face)
+                row.addView(tile, LayoutParams(0, MATCH_PARENT, 1f).apply {
+                    if (index > 0) marginStart = dp(8)
+                })
+                tile.setOnClickListener {
+                    if (options.face != face) {
+                        options.face = face
+                        syncFace()
+                        refresh()
+                    }
+                }
+            }
+            add(row, if (rowIndex == 0) 0 else 8)
+        }
         switchRow(R.string.power_saving, R.drawable.ic_clock_power, R.id.power_saving, options.powerSaving) {
             options.powerSaving = it
             syncSeconds()

@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private lateinit var analog: AnalogFace
     private lateinit var digits: View
     private lateinit var sideDial: AnalogFace
+    private lateinit var customDigits: DigitalFace
+    private var hourText = ""
     private val split get() = options.analog && !options.minimal &&
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private lateinit var options: DisplayOptions
@@ -113,6 +115,7 @@ class MainActivity : Activity() {
         analog = findViewById(R.id.analog)
         sideDial = findViewById(R.id.side_dial)
         digits = findViewById(R.id.digits)
+        customDigits = findViewById(R.id.custom_digits)
         root = findViewById(R.id.root)
         dateRow = findViewById(R.id.date_row)
         content = findViewById(R.id.content)
@@ -255,16 +258,19 @@ class MainActivity : Activity() {
                 content.post { fitTimeSize() }
             }
             val hour = if (is24h) now.hour else (now.hour + 11) % 12 + 1
-            hours.text = if (is24h) twoDigits[hour] else "%d".format(hour)
-            minutes.text = twoDigits[now.minute]
+            hourText = if (is24h) twoDigits[hour] else "%d".format(hour)
+            if (digits.visibility == View.VISIBLE) {
+                hours.text = hourText
+                minutes.text = twoDigits[now.minute]
+            }
             dayPeriod = if (is24h) "" else now.format(amPmFormatter)
             val period = findViewById<TextView>(R.id.period)
-            period.visibility = if (options.minimal && !use24h && !options.showSeconds && !options.analog)
-                View.VISIBLE else View.GONE
+            val separatePeriod = !use24h && !options.face.customDigits && (!options.showSeconds || options.analog)
+            period.visibility = if (options.minimal && separatePeriod) View.VISIBLE else View.GONE
             period.text = dayPeriod
             val today = now.format(dateFormatter)
             val day = weekdayFormatter.format(now)
-            val dayLabel = if (!use24h && (!options.showSeconds || options.analog))
+            val dayLabel = if (separatePeriod)
                 getString(R.string.weekday_period, day, dayPeriod) else day
             if (date.text.toString() != today || weekday.text.toString() != dayLabel) {
                 date.text = today
@@ -273,8 +279,8 @@ class MainActivity : Activity() {
                 dateRow.post { fitDateSize() }
             }
             applyDim(now)
-            if (options.analog) {
-                val dial = if (split) sideDial else analog
+            if (options.analog || options.face.customDigits) {
+                val dial = if (options.face.customDigits) customDigits else if (split) sideDial else analog
                 dial.contentDescription = DateFormat.getTimeFormat(this).format(java.util.Date.from(now.toInstant()))
             }
             updateSky(now)
@@ -284,6 +290,9 @@ class MainActivity : Activity() {
         if (options.analog) {
             val dial = if (split) sideDial else analog
             dial.show(localMinute.hour, localMinute.minute, second, options.showSeconds)
+        } else if (options.face.customDigits) {
+            customDigits.show(hourText, twoDigits[localMinute.minute],
+                if (options.showSeconds) twoDigits[second] else "", dayPeriod)
         } else if (options.showSeconds) seconds.show(second, twoDigits[second], dayPeriod)
     }
 
@@ -291,6 +300,9 @@ class MainActivity : Activity() {
         val prefs = getPreferences(MODE_PRIVATE)
         val lat = prefs.getString("latitude", null)?.toDoubleOrNull()
         val lon = prefs.getString("longitude", null)?.toDoubleOrNull()
+        if (options.face == ClockFace.STAR) {
+            (if (split) sideDial else analog).updateMoon(now, lat ?: 0.0)
+        }
         val onlyTime = options.minimal && locating == null
         sky.visibility = if (onlyTime) View.GONE else View.VISIBLE
         skyMap.visibility = if (!onlyTime && lat != null && lon != null) View.VISIBLE else View.GONE
@@ -401,7 +413,8 @@ class MainActivity : Activity() {
     private fun showOptions() {
         if (locating != null) finishLocation()
         openSheet(R.string.appearance) {
-            controls(options) {
+            val latitude = getPreferences(MODE_PRIVATE).getString("latitude", null)?.toDoubleOrNull()
+            controls(options, latitude ?: 0.0) {
                 setConditionsActive(!options.minimal)
                 applyAppearance()
                 restartTicker()
@@ -412,15 +425,27 @@ class MainActivity : Activity() {
 
     private fun applyAppearance() {
         updateScreenAwake()
-        hours.showRim = !options.powerSaving
-        minutes.showRim = !options.powerSaving
+        if (options.face == ClockFace.DIGITAL || split) {
+            hours.configure(options.face, options.powerSaving)
+            minutes.configure(options.face, options.powerSaving)
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                findViewById<ClockColon>(R.id.colon).configure(options.face)
+            }
+        }
         weather.powerSaving = options.powerSaving
         airQuality.powerSaving = options.powerSaving
         sideDial.visibility = if (split) View.VISIBLE else View.GONE
         analog.visibility = if (options.analog && !split) View.VISIBLE else View.GONE
-        digits.visibility = if (options.analog && !split) View.GONE else View.VISIBLE
+        if (options.analog) (if (split) sideDial else analog).configure(options.face, options.powerSaving)
+        digits.visibility = if (options.face == ClockFace.DIGITAL || split) View.VISIBLE else View.GONE
+        customDigits.visibility = if (options.face.customDigits) View.VISIBLE else View.GONE
+        if (options.face.customDigits) {
+            customDigits.configure(options.face,
+                resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE,
+                options.powerSaving)
+        }
         dateRow.visibility = if (options.minimal) View.GONE else View.VISIBLE
-        seconds.visibility = if (options.showSeconds && !options.analog) View.VISIBLE else View.GONE
+        seconds.visibility = if (options.showSeconds && options.face == ClockFace.DIGITAL) View.VISIBLE else View.GONE
         applyDim(ZonedDateTime.now())
     }
 
@@ -599,7 +624,7 @@ class MainActivity : Activity() {
 
     // 日出日落、日期、天气各自占用实际高度，数字只使用中间的剩余空间。
     private fun fitTimeSize() {
-        if (options.analog && !split) return
+        if (digits.visibility != View.VISIBLE) return
         val availW = (content.width - content.paddingLeft - content.paddingRight).toFloat()
         val availH = content.height.toFloat() - (if (options.minimal) 18 else 4) * resources.displayMetrics.density
         if (availW <= 0 || availH <= 0) return

@@ -39,6 +39,13 @@
 
             <include android:id="@+id/digits" layout="@layout/clock_digits" />
 
+            <com.example.deskclock.DigitalFace
+                android:id="@+id/custom_digits"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_marginVertical="10dp"
+                android:visibility="gone" />
+
             <com.example.deskclock.AnalogFace
                 android:id="@+id/analog"
                 android:layout_width="match_parent"

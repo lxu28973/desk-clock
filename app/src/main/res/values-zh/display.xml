@@ -2,6 +2,10 @@
     <string name="appearance">表盘设置</string>
     <string name="digital">数字</string>
     <string name="hands">指针</string>
+    <string name="face_flip">翻页</string>
+    <string name="face_amber">琥珀</string>
+    <string name="face_star">星月</string>
+    <string name="face_mint">松石</string>
     <string name="seconds_option">显示秒数</string>
     <string name="second_hand_option">显示秒针</string>
     <string name="power_saving">省电保护</string>
