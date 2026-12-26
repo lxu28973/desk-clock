@@ -67,9 +67,11 @@ public class ClockControlsTest {
             activity.findViewById(R.id.date_row).performClick();
             Dialog settings = shown();
             assertTrue(root.getKeepScreenOn());
+            assertFalse(((SkyView) root.findViewById(R.id.sky_map)).getPowerSaving());
             assertFalse(((CompoundButton)settings.findViewById(R.id.power_saving)).isChecked());
             click(settings, R.id.power_saving);
             assertFalse(root.getKeepScreenOn());
+            assertTrue(((SkyView) root.findViewById(R.id.sky_map)).getPowerSaving());
             CompoundButton seconds = settings.findViewById(R.id.show_seconds);
             assertFalse(seconds.isEnabled());
             assertFalse(seconds.isChecked());
@@ -99,6 +101,7 @@ public class ClockControlsTest {
             assertTrue(seconds.isEnabled() && seconds.isChecked());
             assertTrue(activity.findViewById(R.id.seconds).isShown());
             assertTrue(((ClockDigits)root.findViewById(R.id.minutes)).getShowRim());
+            assertFalse(((SkyView) root.findViewById(R.id.sky_map)).getPowerSaving());
             assertEquals(1f, root.getScaleY(), 0f);
             assertEquals(0f, root.getTranslationX(), 0f);
             assertEquals(0f, root.getTranslationY(), 0f);
@@ -171,6 +174,7 @@ public class ClockControlsTest {
                 assertEquals(face.getCustomDigits(), activity.findViewById(R.id.custom_digits).isShown());
                 assertEquals(face == ClockFace.DIGITAL, activity.findViewById(R.id.hours).isShown());
                 assertEquals(.88f, activity.findViewById(R.id.root).getScaleX(), .001f);
+                assertTrue(((SkyView) activity.findViewById(R.id.sky_map)).getPowerSaving());
             }
             click(settings, R.id.face_flip);
             click(settings, R.id.panel_close);

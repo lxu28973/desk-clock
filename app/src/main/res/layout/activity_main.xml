@@ -65,7 +65,7 @@
             android:textSize="20sp"
             android:visibility="gone" />
 
-        <com.example.deskclock.DateRow
+        <LinearLayout
             android:id="@+id/date_row"
             android:minHeight="34dp"
             android:contentDescription="@string/appearance"
@@ -87,20 +87,21 @@
                 style="@style/ClockSecondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:drawableStart="@drawable/date_separator"
-                android:drawablePadding="12dp"
-                android:textColor="@color/accent"
+                android:drawablePadding="10dp"
+                android:textColor="@color/secondary"
                 android:textSize="@dimen/date_size" />
 
             <ImageView
                 android:id="@+id/settings_icon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginStart="14dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="12dp"
+                android:alpha="0.68"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_tune" />
-        </com.example.deskclock.DateRow>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/sky"

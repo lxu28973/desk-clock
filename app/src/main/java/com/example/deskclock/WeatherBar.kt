@@ -18,11 +18,11 @@ internal class MetricIconSpan private constructor(pathData: String) : Replacemen
     private val shape = PathParser.createPathFromPathData(pathData)
 
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
-        ceil(paint.textSize * 1.58f).toInt()
+        ceil(paint.textSize * 1.39f).toInt()
 
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int,
                       y: Int, bottom: Int, paint: Paint) {
-        val scale = paint.textSize / 20f
+        val scale = paint.textSize / 24f
         canvas.save()
         canvas.translate(x, y + (paint.ascent() + paint.descent()) / 2 - 12 * scale)
         canvas.scale(scale, scale)
@@ -32,8 +32,8 @@ internal class MetricIconSpan private constructor(pathData: String) : Replacemen
 
     companion object {
         private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xffd4b27c.toInt()
-            strokeWidth = 1.55f
+            color = 0xff949690.toInt()
+            strokeWidth = 1.5f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
             style = Paint.Style.STROKE
@@ -57,7 +57,7 @@ internal fun TextView.showConditions(forecast: ConditionsText, air: ConditionsTe
     forecast.icon?.let {
         primary.append("\u00a0", WeatherIconSpan(context, it, daylight), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
-    primary.color(context.getColor(R.color.time)) { scale(1.20f) { append(forecast.headline) } }
+    primary.color(context.getColor(R.color.time)) { scale(1.13f) { append(forecast.headline) } }
     forecast.apparent?.let {
         val start = primary.indexOf(it)
         if (start >= 0) primary.setSpan(ForegroundColorSpan(context.getColor(R.color.accent)),

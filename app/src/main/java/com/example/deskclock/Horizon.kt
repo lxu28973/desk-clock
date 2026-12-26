@@ -12,10 +12,10 @@ import kotlin.random.Random
 /** Fixed artwork in a 1000 × 200 frame. The waterline is y = 0. */
 internal class Horizon {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val sky = light(0x00FCB64C, 0x66EF953C, 0x39BA7228)
+    private val sky = light(0x00FCB64C, 0x50B59168, 0x22987754)
     private val night = light(0x00D4B888, 0x323C5264, 0x20415B70)
     private val sunlight = RadialGradient(0f, 0f, 1f,
-        intArrayOf(0xACFFA73F.toInt(), 0x62FBA038, 0x17EB8627, 0x00EB8627),
+        intArrayOf(0x7ADBA867, 0x45BC8849, 0x11C89958, 0x00C89958),
         floatArrayOf(0f, .42f, .74f, 1f), Shader.TileMode.CLAMP)
     private val moonlight = RadialGradient(0f, 0f, 1f,
         intArrayOf(0x55FFDE95, 0x2AFCD98F, 0x09F6C976, 0x00F6C976),
@@ -28,15 +28,15 @@ internal class Horizon {
 
     // A few deliberate peaks and saddles, with the illuminated slopes facing the valley.
     private val ranges = arrayOf(
-        Ridge(0xFF62401F.toInt(), 0xFF292936.toInt(),
+        Ridge(0xFF45392D.toInt(), 0xFF292936.toInt(),
             0, 21, 82, 45, 106, 37, 143, 30, 208, 55, 228, 49, 257, 68, 276, 54,
             310, 39, 326, 45, 362, 26, 415, 17, 464, 28, 508, 20, 556, 35,
             637, 18, 708, 34, 731, 30, 796, 52, 820, 67, 862, 44, 895, 55, 1000, 22),
-        Ridge(0xFF3A2414.toInt(), 0xFF161B24.toInt(),
+        Ridge(0xFF29231D.toInt(), 0xFF161B24.toInt(),
             0, 23, 72, 31, 119, 22, 155, 36, 200, 20, 230, 26, 286, 13, 340, 20,
             412, 7, 492, 17, 526, 10, 595, 26, 620, 22, 657, 39, 720, 16, 787, 27,
             818, 15, 893, 36, 920, 29, 953, 43, 1000, 26),
-        Ridge(0xFF110D08.toInt(), 0xFF06090E.toInt(),
+        Ridge(0xFF0C0C0B.toInt(), 0xFF06090E.toInt(),
             0, 32, 56, 40, 108, 29, 139, 20, 181, 23, 231, 12, 288, 8, 323, 11,
             406, 1, 521, 4, 574, 1, 620, 7, 649, 4, 715, 8, 746, 5, 833, 18,
             881, 14, 952, 30, 1000, 36)
@@ -145,7 +145,7 @@ internal class Horizon {
         // A compressed reflection anchors the mountains to the distant shore.
         canvas.save()
         canvas.scale(1f, -.36f)
-        ink.color = if (daylight) 0x1DFFA65A else 0x1398B3CA
+        ink.color = if (daylight) 0x18D5B789 else 0x1398B3CA
         canvas.drawPath(ranges[0].silhouette, ink)
         ink.color = 0x4C000000
         canvas.drawPath(ranges[1].silhouette, ink)
@@ -155,7 +155,7 @@ internal class Horizon {
             ink.color = if (daylight) range.day else range.night
             canvas.drawPath(range.silhouette, ink)
             if (i != ranges.lastIndex) {
-                ink.color = if (daylight) 0x52FFCA81 else 0x34D3C6A1
+                ink.color = if (daylight) 0x2FD2B286 else 0x34D3C6A1
                 canvas.drawPath(range.facets, ink)
             }
         }
@@ -165,7 +165,7 @@ internal class Horizon {
         canvas.scale(spread * 10 / span, 1f)
         ink.color = if (daylight) 0xFFFFCF75.toInt() else 0xFFFFE7B0.toInt()
         for (i in ripples.indices) {
-            ink.alpha = (if (daylight) 155 else 92) shr i
+            ink.alpha = (if (daylight) 96 else 68) shr i
             canvas.drawPath(ripples[i], ink)
         }
         canvas.restore()

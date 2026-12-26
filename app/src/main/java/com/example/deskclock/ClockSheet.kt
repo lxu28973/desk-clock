@@ -114,7 +114,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             }, MATCH_PARENT, WRAP_CONTENT)
         })
         window?.apply {
-            setBackgroundDrawable(panel(context.getColor(R.color.dialog_background), 24, 0xff554734.toInt()))
+            setBackgroundDrawable(panel(context.getColor(R.color.dialog_background), 24, 0xff373635.toInt()))
             setDimAmount(0.82f)
             setLayout(width, WRAP_CONTENT)
             setTitle(context.getString(titleId))
@@ -213,10 +213,9 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 super.setSelected(selected)
                 badge.visibility = if (selected) VISIBLE else INVISIBLE
                 caption.setTextColor(if (selected) gold else secondary)
-                background = ripple(panel(0xff0b0b0a.toInt(), 16, 0xff4b4439.toInt()).apply {
+                background = ripple(panel(0xff0a0a0a.toInt(), 13, 0xff333332.toInt()).apply {
                     if (selected) {
-                        colors = intArrayOf(0xff332a1e.toInt(), 0xff191610.toInt())
-                        orientation = GradientDrawable.Orientation.TL_BR
+                        setColor(0xff221f19.toInt())
                         setStroke(dp(1), gold)
                     }
                 })
@@ -327,7 +326,9 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             refresh()
         }
         add(label(context.getString(R.string.power_hint), 13f, secondary).apply {
-            setPaddingRelative(dp(30), 0, 0, 0)
+            // Align with the switch caption when the column is wide enough for the hint.
+            val narrow = this@ClockSheet.width < dp(if (wide) 648 else 328)
+            setPaddingRelative(if (narrow) 0 else dp(30), 0, 0, 0)
             setLineSpacing(dp(1).toFloat(), 1f)
         })
         divider()

@@ -432,6 +432,7 @@ class MainActivity : Activity() {
                 findViewById<ClockColon>(R.id.colon).configure(options.face)
             }
         }
+        skyMap.powerSaving = options.powerSaving
         weather.powerSaving = options.powerSaving
         airQuality.powerSaving = options.powerSaving
         sideDial.visibility = if (split) View.VISIBLE else View.GONE

@@ -2,13 +2,9 @@ package com.example.deskclock
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.Rect
-import android.graphics.Shader
-import android.graphics.SweepGradient
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.cos
@@ -22,37 +18,16 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     }
     private val gold = context.getColor(R.color.accent)
     private val ivory = context.getColor(R.color.time)
-    private val face = RadialGradient(0f, 0f, 155f,
-        intArrayOf(0xff0c0b0a.toInt(), 0xff181613.toInt(), 0xff0f0e0c.toInt(), 0xff040302.toInt()),
-        floatArrayOf(0.50f, 0.58f, 0.80f, 0.98f), Shader.TileMode.CLAMP)
-    // The inner dial and polished rim catch the same light from the upper left.
-    private val sunburst = SweepGradient(0f, 0f, intArrayOf(
-        0xff0a0908.toInt(), 0xff16130f.toInt(), 0xff28231d.toInt(), 0xff14120f.toInt(),
-        0xff0d0c0a.toInt(), 0xff090807.toInt(), 0xff13120f.toInt(), 0xff0a0908.toInt(),
-        0xff11100e.toInt(), 0xff1d1915.toInt(), 0xff2c2721.toInt(), 0xff1b1814.toInt(),
-        0xff100f0c.toInt(), 0xff0a0908.toInt(), 0xff171411.toInt(), 0xff0c0b09.toInt(),
-        0xff0a0908.toInt()), null)
-    private val bezel = SweepGradient(0f, 0f, intArrayOf(
-        0xff543c24.toInt(), 0xffbe9255.toInt(), 0xffffe7af.toInt(), 0xff916737.toInt(),
-        0xff483320.toInt(), 0xffa88253.toInt(), 0xff503921.toInt(), 0xff9d7849.toInt(),
-        0xff694b2a.toInt(), 0xffce9d61.toInt(), 0xfffff1c8.toInt(), 0xffceab75.toInt(),
-        0xff725430.toInt(), 0xff392a1e.toInt(), 0xffa37a48.toInt(), 0xff674825.toInt(),
-        0xff543c24.toInt()), null)
-    private val indices = RadialGradient(0f, 0f, 142f,
-        intArrayOf(0xff835b33.toInt(), gold, 0xffe0b479.toInt(), 0xffffdfa0.toInt(), 0xff936236.toInt()),
-        floatArrayOf(0.89f, 0.90f, 0.94f, 0.99f, 1f), Shader.TileMode.CLAMP)
-    private val cap = RadialGradient(-2.3f, -2.8f, 10f,
-        intArrayOf(0xfffff9dd.toInt(), gold, 0xff6d4929.toInt()), null, Shader.TileMode.CLAMP)
     private val numerals = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = resources.getFont(R.font.clock_digits)
-        textSize = 26.5f
+        textSize = 23.5f
         isSubpixelText = true
         style = Paint.Style.FILL_AND_STROKE
         strokeWidth = 0.3f
-        color = 0xffe4d9c5.toInt()
+        color = 0xffdedad0.toInt()
     }
     private val cardinal = Paint(numerals).apply {
-        textSize = 32f
+        textSize = 27f
         strokeWidth = 0.55f
         color = ivory
     }
@@ -68,8 +43,7 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     }
     private val positions = FloatArray(24)
     private val ticks = FloatArray(48 * 4)
-    private val hours = HourMarks(8, 1.9f)
-    private val quarters = HourMarks(3, 2.8f)
+    private val hours = FloatArray(12 * 4)
 
     init {
         val bounds = Rect()
@@ -80,64 +54,41 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
             val y = -cos(a).toFloat()
             if (i % 5 == 0) {
                 val index = i / 5
-                if (index != 0) {
-                    val marks = if (index % 3 == 0) quarters else hours
-                    marks.add(x, y)
-                }
+                val inner = if (index % 3 == 0) 126f else 129f
+                hours[index * 4] = x * 143f
+                hours[index * 4 + 1] = y * 143f
+                hours[index * 4 + 2] = x * inner
+                hours[index * 4 + 3] = y * inner
                 val label = labels[index]
                 val ink = lettering[index]
                 ink.getTextBounds(label, 0, label.length, bounds)
                 // Balance the half-spacing at the leading edge when aligning the visible digits.
-                positions[index * 2] = x * 104f - bounds.exactCenterX() + ink.letterSpacing * ink.textSize * 0.5f
-                positions[index * 2 + 1] = y * 104f - bounds.exactCenterY()
+                positions[index * 2] = x * 106f - bounds.exactCenterX() + ink.letterSpacing * ink.textSize * 0.5f
+                positions[index * 2 + 1] = y * 106f - bounds.exactCenterY()
             } else {
-                ticks[pos++] = x * 134f
-                ticks[pos++] = y * 134f
-                ticks[pos++] = x * 142f
-                ticks[pos++] = y * 142f
+                ticks[pos++] = x * 136f
+                ticks[pos++] = y * 136f
+                ticks[pos++] = x * 143f
+                ticks[pos++] = y * 143f
             }
         }
     }
 
-    // Batch the gold indices and their bevels. Rotating the canvas is only needed for hands.
-    private class HourMarks(count: Int, val half: Float) {
-        val bars = FloatArray(count * 4)
-        val edges = FloatArray(count * 4)
-        private var pos = 0
-
-        fun add(x: Float, y: Float) {
-            bars[pos] = x * 142f
-            bars[pos + 1] = y * 142f
-            bars[pos + 2] = x * 127f
-            bars[pos + 3] = y * 127f
-            // Move the highlight half a bevel towards the left edge of the rotated index.
-            for (i in pos..pos + 2 step 2) {
-                edges[i] = bars[i] + y * half * 0.5f
-                edges[i + 1] = bars[i + 1] - x * half * 0.5f
-            }
-            pos += 4
-        }
-    }
-
-    // Each hand has two separately lit facets and an edge visible over the numerals.
-    private class Hand(length: Float, halfWidth: Float) {
-        val light = LinearGradient(0f, -length, 0f, 0f,
-            intArrayOf(0xffffdfa6.toInt(), 0xfffffbee.toInt(), 0xffe4c292.toInt(),
-                0xfffff9e9.toInt(), 0xffd6ad70.toInt()), null, Shader.TileMode.CLAMP)
-        val shade = LinearGradient(0f, -length, 0f, 0f,
-            intArrayOf(0xffa8753a.toInt(), 0xffd6b079.toInt(), 0xff966735.toInt(),
-                0xffd5ad73.toInt(), 0xff865c31.toInt()), null, Shader.TileMode.CLAMP)
+    // Champagne hands with a narrow satin facet. Reuse the silhouettes on every tick.
+    private class Hand(length: Float, half: Float, val top: Int, val shade: Int) {
         val outline = Path().apply {
             moveTo(0f, -length)
-            lineTo(halfWidth, -13f)
-            lineTo(0f, 6f)
-            lineTo(-halfWidth, -13f)
+            lineTo(half, -length + 20f)
+            lineTo(half * .54f, 7f)
+            lineTo(-half * .54f, 7f)
+            lineTo(-half, -length + 20f)
             close()
         }
         val facet = Path().apply {
             moveTo(0f, -length)
-            lineTo(halfWidth, -13f)
-            lineTo(0f, 6f)
+            lineTo(half, -length + 20f)
+            lineTo(half * .54f, 7f)
+            lineTo(0f, 7f)
             close()
         }
     }
@@ -161,8 +112,8 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         }
     }
 
-    private val shortHand = Hand(80f, 7.5f)
-    private val longHand = Hand(126f, 5f)
+    private val shortHand = Hand(81f, 5.3f, 0xfff2deba.toInt(), 0xffc6a576.toInt())
+    private val longHand = Hand(129f, 3.4f, ivory, 0xffcebe9f.toInt())
     private var minutes = -1
     private var seconds = -1
 
@@ -197,65 +148,42 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         drawHand(canvas, longHand, (elapsed % 60f) * 6f)
         if (seconds >= 0) drawNeedle(canvas)
         brush.style = Paint.Style.FILL
-        brush.color = 0xff21160c.toInt()
-        canvas.drawCircle(0f, 0f, 9f, brush)
-        brush.shader = bezel
-        canvas.drawCircle(0f, 0f, 8.2f, brush)
-        brush.shader = cap
-        canvas.drawCircle(0f, 0f, 6.6f, brush)
-        brush.shader = null
-        brush.color = 0xff51361b.toInt()
-        canvas.drawCircle(0f, 0f, 2.2f, brush)
+        brush.color = 0xff080706.toInt()
+        canvas.drawCircle(0f, 0f, 7.5f, brush)
+        brush.color = gold
+        canvas.drawCircle(0f, 0f, 5.6f, brush)
+        brush.color = 0xff382c21.toInt()
+        canvas.drawCircle(0f, 0f, 2.1f, brush)
     }
 
     private fun drawDial(canvas: Canvas, compact: Boolean) {
         brush.style = Paint.Style.FILL
-        brush.shader = face
+        brush.color = if (protectedMode) 0xff000000.toInt() else 0xff0e0d0c.toInt()
         canvas.drawCircle(0f, 0f, 155f, brush)
-        if (!compact) {
-            brush.shader = sunburst
-            canvas.drawCircle(0f, 0f, 81f, brush)
-        }
         brush.style = Paint.Style.STROKE
-        brush.shader = bezel
-        brush.strokeWidth = if (compact) 4f else 2.8f
-        canvas.drawCircle(0f, 0f, 153.5f, brush)
-        if (!compact) {
-            brush.alpha = 150
-            brush.strokeWidth = 0.85f
-            canvas.drawCircle(0f, 0f, 149.5f, brush)
-            brush.alpha = 65
-            canvas.drawCircle(0f, 0f, 81.5f, brush)
+        if (!protectedMode) {
+            brush.color = 0xff887457.toInt()
+            brush.strokeWidth = if (compact) 2.8f else 1f
+            canvas.drawCircle(0f, 0f, 154f, brush)
         }
-        brush.shader = null
-        brush.color = 0xffa09482.toInt()
         if (!compact) {
-            brush.strokeWidth = 1.4f
+            brush.color = if (protectedMode) 0xff706b61.toInt() else 0xffa9a295.toInt()
+            brush.strokeWidth = 1.05f
             canvas.drawLines(ticks, brush)
         }
-        drawMarks(canvas, hours)
-        drawMarks(canvas, quarters)
-        brush.style = Paint.Style.FILL
-        brush.alpha = 255
-        brush.shader = indices
-        canvas.drawRect(-4.5f, -142f, -1.3f, -126f, brush)
-        canvas.drawRect(1.3f, -142f, 4.5f, -126f, brush)
-        brush.shader = null
+        brush.color = gold
+        brush.strokeWidth = when {
+            compact -> 5f
+            protectedMode -> 1.9f
+            else -> 3f
+        }
+        canvas.drawLines(hours, brush)
         for (i in labels.indices) {
             if (compact && i % 3 != 0) continue
-            canvas.drawText(labels[i], positions[2 * i], positions[2 * i + 1], lettering[i])
+            val text = lettering[i]
+            text.alpha = if (protectedMode) 204 else 255
+            canvas.drawText(labels[i], positions[2 * i], positions[2 * i + 1], text)
         }
-    }
-
-    private fun drawMarks(canvas: Canvas, marks: HourMarks) {
-        brush.strokeWidth = marks.half * 2f
-        brush.alpha = 255
-        brush.shader = indices
-        canvas.drawLines(marks.bars, brush)
-        brush.strokeWidth = marks.half
-        brush.shader = null
-        brush.color = 0x99fff5d5.toInt()
-        canvas.drawLines(marks.edges, brush)
     }
 
     private fun drawHand(canvas: Canvas, hand: Hand, angle: Float) {
@@ -266,11 +194,10 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         brush.color = 0xff070604.toInt()
         canvas.drawPath(hand.outline, brush)
         brush.style = Paint.Style.FILL
-        brush.shader = hand.light
+        brush.color = hand.top
         canvas.drawPath(hand.outline, brush)
-        brush.shader = hand.shade
+        brush.color = hand.shade
         canvas.drawPath(hand.facet, brush)
-        brush.shader = null
         canvas.restore()
     }
 
@@ -281,11 +208,11 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         brush.color = 0x99050201.toInt()
         brush.strokeWidth = 3.5f
         canvas.drawLine(0f, -143f, 0f, 29f, brush)
-        brush.color = 0xfff5ae47.toInt()
-        brush.strokeWidth = 1.8f
+        brush.color = 0xffe4b263.toInt()
+        brush.strokeWidth = 1.25f
         canvas.drawLine(0f, -143f, 0f, 29f, brush)
-        brush.strokeWidth = 2.7f
-        canvas.drawCircle(0f, 35f, 6f, brush)
+        brush.strokeWidth = 1.8f
+        canvas.drawCircle(0f, 34f, 5f, brush)
         canvas.restore()
     }
 }

@@ -23,12 +23,12 @@ import kotlin.math.roundToInt
 
 class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val dp = resources.displayMetrics.density
-    private val iconSpace = 31 * dp
+    private val iconSpace = 26 * dp
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val riseLabel = context.getString(R.string.sunrise)
     private val setLabel = context.getString(R.string.sunset)
     private val timeSize = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_SP, 17f, resources.displayMetrics
+        TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics
     ).coerceAtMost(19 * dp)
     private val secondary = context.getColor(R.color.secondary)
     private val gold = context.getColor(R.color.accent)
@@ -51,7 +51,13 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val pathInk = softened(ColorUtils.blendARGB(track, gold, .30f))
     private val horizonInk = softened(horizon)
     private val curve = Path()
-    private val scenery = Horizon()
+    private val scenery by lazy { Horizon() }
+    var powerSaving = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     private val moon = CelestialMoon()
     private val altitudes = FloatArray(97)
     private var start: ZonedDateTime? = null
@@ -112,12 +118,12 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         val direction = if (rising) 1 else -1
         if (icon) {
             canvas.save()
-            canvas.translate(x + direction * 11 * dp, mid)
-            canvas.scale(dp, dp)
+            canvas.translate(x + direction * 9 * dp, mid)
+            canvas.scale(.83f * dp, .83f * dp)
             paint.style = Paint.Style.FILL
-            paint.color = 0x33FFC270
+            paint.color = 0x1CEEC795
             canvas.drawArc(-6f, -1f, 6f, 11f, 180f, 180f, true, paint)
-            paint.color = gold
+            paint.color = 0xffb7a080.toInt()
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.35f
             paint.strokeCap = Paint.Cap.ROUND
@@ -141,7 +147,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         paint.color = secondary
         paint.textSize = size * 0.72f
         canvas.drawText(if (rising) riseLabel else setLabel, start, mid - size * 0.27f, paint)
-        paint.color = gold
+        paint.color = 0xffe1dcd2.toInt()
         paint.textSize = size
         canvas.drawText(if (rising) riseTime else setTime, start, mid + size * 0.84f, paint)
     }
@@ -184,7 +190,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         paint.textSize = timeSize
         val natural = maxOf(captions, paint.measureText(riseTime), paint.measureText(setTime))
         val maxWidth = (available / 2 - minOf(52 * dp, available * 0.17f)).coerceAtLeast(1f)
-        val icon = natural + iconSpace <= maxWidth
+        val icon = !powerSaving && available >= 420 * dp && natural + iconSpace <= maxWidth
         val labelEnd = minOf(natural, maxWidth) + if (icon) iconSpace else 0f
         val size = timeSize * minOf(1f, maxWidth / natural)
         drawEvent(canvas, paddingLeft.toFloat(), mid, true, size, icon)
@@ -198,12 +204,14 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         fun y(angle: Float) = mid - amplitude * angle / 90f
 
         prepareChart(left, mid, span, amplitude)
-        scenery.draw(canvas, left, mid, span, amplitude + 4 * dp, isDaylight, if (isDaylight) progress else moonX, dp)
+        if (!powerSaving && span >= 145 * dp) {
+            scenery.draw(canvas, left, mid, span, amplitude + 4 * dp, isDaylight, if (isDaylight) progress else moonX, dp)
+        }
         if (!isDaylight) {
             // The moon is a phase icon, separate from the solar altitude marker.
             moon.draw(canvas, x(moonX), mid - amplitude * .77f, minOf(6.8f * dp, span * .068f))
         }
-        paint.strokeWidth = 0.75f * dp
+        paint.strokeWidth = 0.6f * dp
         paint.shader = horizonInk
         canvas.drawLine(left, mid, left + span, mid, paint)
         if (span >= 200 * dp) canvas.drawLines(ticks, paint)
@@ -214,7 +222,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         canvas.drawPath(curve, paint)
         paint.shader = pathInk
         paint.alpha = 255
-        paint.strokeWidth = 1.2f * dp
+        paint.strokeWidth = 1f * dp
         canvas.drawPath(curve, paint)
         // 地平线上方只点亮已经过的白昼，圆点标记当前太阳位置。
         canvas.save()
@@ -235,9 +243,9 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         canvas.save()
         canvas.translate(x(progress), y(altitude))
         if (isDaylight) {
-            canvas.drawCircle(0f, 0f, 15 * dp, halo)
+            if (!powerSaving) canvas.drawCircle(0f, 0f, 15 * dp, halo)
             paint.shader = sunlight
-            canvas.drawCircle(0f, 0f, 4.6f * dp, paint)
+            canvas.drawCircle(0f, 0f, 4f * dp, paint)
             paint.shader = null
         } else {
             paint.color = gold
