@@ -3,9 +3,12 @@ package com.example.deskclock;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.view.Gravity;
+import android.view.View;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -37,10 +40,32 @@ public class AnalogFaceTest {
             assertEquals(0, Color.alpha(image.getPixel(x, y - 158)));
             assertEquals(255, Color.alpha(image.getPixel(x + 150, y)));
             assertEquals(255, Color.alpha(image.getPixel(x, y - 150)));
+            assertTrue(Color.red(image.getPixel(x + 134, y)) > 180);
+            assertTrue(Color.red(image.getPixel(x - 134, y)) > 180);
             // At 3:00 the long hand points up and the short hand to the right.
             assertTrue(Color.red(image.getPixel(x, y - 82)) > 120);
             assertTrue(Color.red(image.getPixel(x + 48, y)) > 120);
             assertTrue(Color.red(image.getPixel(x - 48, y)) < 60);
+        }
+    }
+
+    @Test public void secondsTrackLightsTheCurrentTickAndResetsAtTheMinute() {
+        SecondsView view = new SecondsView(RuntimeEnvironment.getApplication(),
+            Robolectric.buildAttributeSet().build());
+        view.setLayoutParams(new android.view.ViewGroup.LayoutParams(320, 320));
+        view.setGravity(Gravity.CENTER);
+        int size = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY);
+        Bitmap image = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        for (int second : new int[]{14, 15, 59, 0}) {
+            view.show(second, String.valueOf(second), "");
+            view.measure(size, size);
+            view.layout(0, 0, 320, 320);
+            image.eraseColor(Color.BLACK);
+            view.draw(canvas);
+            assertTrue(Color.red(image.getPixel(160, 35)) > 150);
+            assertEquals(second >= 15, Color.red(image.getPixel(284, 160)) > 150);
+            assertEquals(second == 59, Color.red(image.getPixel(146, 30)) > 150);
         }
     }
 

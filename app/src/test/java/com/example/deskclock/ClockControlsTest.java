@@ -57,6 +57,83 @@ public class ClockControlsTest {
         idle();
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void protectionIsOptInAndRestoresSecondsAndDimming() {
+        var prefs = app.getSharedPreferences("MainActivity", 0);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            View root = activity.findViewById(R.id.root);
+            assertEquals(1_000L, new DisplayOptions(prefs).getTickMillis());
+            activity.findViewById(R.id.date_row).performClick();
+            Dialog settings = shown();
+            assertTrue(root.getKeepScreenOn());
+            assertFalse(((CompoundButton)settings.findViewById(R.id.power_saving)).isChecked());
+            click(settings, R.id.power_saving);
+            assertFalse(root.getKeepScreenOn());
+            CompoundButton seconds = settings.findViewById(R.id.show_seconds);
+            assertFalse(seconds.isEnabled());
+            assertFalse(seconds.isChecked());
+            assertTrue(new DisplayOptions(prefs).getSeconds());
+            assertEquals(60_000L, new DisplayOptions(prefs).getTickMillis());
+            click(settings, R.id.panel_close);
+            assertFalse(activity.findViewById(R.id.seconds).isShown());
+            assertTrue(activity.findViewById(R.id.sky).isShown());
+            assertTrue(activity.findViewById(R.id.date_row).isShown());
+            assertTrue(root.getKeepScreenOn());
+            assertEquals(0.88f, root.getScaleX(), .001f);
+            assertEquals(0.62f, root.getAlpha(), .001f);
+            root.performClick();
+            assertEquals(0.4f * 0.62f, root.getAlpha(), .001f);
+
+            controller.recreate();
+            activity = controller.get();
+            root = activity.findViewById(R.id.root);
+            assertEquals(0.4f * 0.62f, root.getAlpha(), .001f);
+            root.performLongClick();
+            settings = shown();
+            assertTrue(((CompoundButton)settings.findViewById(R.id.power_saving)).isChecked());
+            click(settings, R.id.power_saving);
+            assertTrue(root.getKeepScreenOn());
+            seconds = settings.findViewById(R.id.show_seconds);
+            assertTrue(seconds.isEnabled() && seconds.isChecked());
+            assertTrue(activity.findViewById(R.id.seconds).isShown());
+            assertEquals(1f, root.getScaleY(), 0f);
+            assertEquals(0f, root.getTranslationX(), 0f);
+            assertEquals(0f, root.getTranslationY(), 0f);
+            assertEquals(0.4f, root.getAlpha(), .001f);
+            click(settings, R.id.show_seconds);
+            click(settings, R.id.power_saving);
+            click(settings, R.id.power_saving);
+            assertTrue(seconds.isEnabled());
+            assertFalse(seconds.isChecked());
+            assertEquals(60_000L, new DisplayOptions(prefs).getTickMillis());
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-rUS-w740dp-h360dp-land-xhdpi")
+    public void protectionKeepsTwelveHourMarkersAndTheChosenFace() {
+        Settings.System.putString(app.getContentResolver(), Settings.System.TIME_12_24, "12");
+        app.getSharedPreferences("MainActivity", 0).edit()
+            .putBoolean("analog", true).putBoolean("powerSaving", true).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            idle();
+            assertTrue(activity.findViewById(R.id.side_dial).isShown());
+            assertTrue(activity.findViewById(R.id.hours).isShown());
+            String weekday = ((TextView)activity.findViewById(R.id.weekday)).getText().toString();
+            assertTrue(weekday, weekday.contains("AM") || weekday.contains("PM"));
+            activity.findViewById(R.id.date_row).performClick();
+            var settings = shown();
+            click(settings, R.id.face_digital);
+            click(settings, R.id.clock_only);
+            click(settings, R.id.panel_close);
+            assertTrue(activity.findViewById(R.id.period).isShown());
+            assertFalse(activity.findViewById(R.id.seconds).isShown());
+            assertFalse(activity.findViewById(R.id.sky).isShown());
+        }
+    }
+
     @Test public void nightOverrideExpiresAtNextBoundaryAndPreservesManualSetting() {
         var prefs = app.getSharedPreferences("MainActivity", 0);
         var display = new DisplayOptions(prefs);

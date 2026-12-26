@@ -180,11 +180,27 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             }
         }
         add(faces)
-        divider()
-        switchRow(R.string.seconds_option, R.id.show_seconds, options.seconds) {
-            options.seconds = it
+        fun syncSeconds() {
+            body.findViewById<Switch>(R.id.show_seconds).apply {
+                isEnabled = !options.powerSaving
+                setTextColor(if (isEnabled) ivory else secondary)
+                isChecked = options.showSeconds
+            }
+        }
+        switchRow(R.string.power_saving, R.id.power_saving, options.powerSaving) {
+            options.powerSaving = it
+            syncSeconds()
             refresh()
         }
+        add(label(context.getString(R.string.power_hint), 13f, secondary))
+        divider()
+        switchRow(R.string.seconds_option, R.id.show_seconds, options.showSeconds) {
+            if (options.showSeconds != it) {
+                options.seconds = it
+                refresh()
+            }
+        }
+        syncSeconds()
         select()
         switchRow(R.string.minimal, R.id.clock_only, options.minimal) {
             options.minimal = it

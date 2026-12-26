@@ -37,13 +37,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.marginStart
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 class MainActivity : Activity() {
 
@@ -80,7 +81,8 @@ class MainActivity : Activity() {
     private var locationRequest: PhoneLocation? = null
 
     private val handler = Handler(Looper.getMainLooper())
-    private var lastMinute = -1
+    private var lastMinute = Long.MIN_VALUE
+    private lateinit var localMinute: ZonedDateTime
 
     private lateinit var dateFormatter: DateTimeFormatter
     private lateinit var weekdayFormatter: DateTimeFormatter
@@ -90,10 +92,12 @@ class MainActivity : Activity() {
 
     private val ticker = object : Runnable {
         override fun run() {
-            updateClock()
-            // 关闭秒数时只在整分刷新。
-            val interval = if (options.seconds) 1_000L else 60_000L
-            val delay = interval - System.currentTimeMillis() % interval
+            val timestamp = System.currentTimeMillis()
+            val interval = options.tickMillis
+            updateClock(timestamp)
+            // Anchor to the instant read before rendering, even if drawing crosses a minute boundary.
+            val next = timestamp + interval - timestamp % interval
+            val delay = (next - System.currentTimeMillis()).coerceIn(1L, interval)
             handler.postAtTime(this, SystemClock.uptimeMillis() + delay)
         }
     }
@@ -102,7 +106,6 @@ class MainActivity : Activity() {
     private val timeChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             buildFormatters()
-            lastMinute = -1
             restartTicker()
         }
     }
@@ -147,10 +150,13 @@ class MainActivity : Activity() {
         }
         sky.setOnLongClickListener { showLocationDialog(); true }
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
-        // 点击屏幕切换夜间暗光模式
+        root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                shiftForBurnIn(System.currentTimeMillis() / 60_000L)
+            }
+        }
         root.setOnClickListener { toggleDim() }
         root.setOnLongClickListener { showOptions(); true }
         dateRow.setOnClickListener { showOptions() }
@@ -195,8 +201,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        airQuality.active = true
-        weather.active = true
+        setConditionsActive(!options.minimal)
         // 部分系统的设置页只会暂停桌钟，返回时不会再次触发 onStart。
         startLocationFix()
         hideSystemBars()
@@ -211,15 +216,19 @@ class MainActivity : Activity() {
     }
 
     private fun restartTicker() {
-        lastMinute = -1
+        lastMinute = Long.MIN_VALUE
         handler.removeCallbacks(ticker)
         ticker.run()
         root.post { fitTimeSize(); fitDateSize() }
     }
 
+    private fun setConditionsActive(active: Boolean) {
+        airQuality.active = active
+        weather.active = active
+    }
+
     override fun onPause() {
-        airQuality.active = false
-        weather.active = false
+        setConditionsActive(false)
         super.onPause()
         handler.removeCallbacks(ticker)
         unregisterReceiver(timeChangedReceiver)
@@ -239,10 +248,12 @@ class MainActivity : Activity() {
         twoDigits = Array(60) { "%02d".format(locale, it) }
     }
 
-    private fun updateClock() {
-        val now = ZonedDateTime.now()
-        if (now.minute != lastMinute) {
-            lastMinute = now.minute
+    private fun updateClock(timestamp: Long) {
+        val minute = timestamp / 60_000L
+        if (minute != lastMinute) {
+            lastMinute = minute
+            val now = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+            localMinute = now
             val is24h = DateFormat.is24HourFormat(this)
             if (is24h != use24h) {
                 use24h = is24h
@@ -253,12 +264,12 @@ class MainActivity : Activity() {
             minutes.text = twoDigits[now.minute]
             dayPeriod = if (is24h) "" else now.format(amPmFormatter)
             val period = findViewById<TextView>(R.id.period)
-            period.visibility = if (options.minimal && !use24h && !options.seconds && !options.analog)
+            period.visibility = if (options.minimal && !use24h && !options.showSeconds && !options.analog)
                 View.VISIBLE else View.GONE
             period.text = dayPeriod
             val today = now.format(dateFormatter)
             val day = weekdayFormatter.format(now)
-            val dayLabel = if (!use24h && (!options.seconds || options.analog))
+            val dayLabel = if (!use24h && (!options.showSeconds || options.analog))
                 getString(R.string.weekday_period, day, dayPeriod) else day
             if (date.text.toString() != today || weekday.text.toString() != dayLabel) {
                 date.text = today
@@ -272,12 +283,13 @@ class MainActivity : Activity() {
                 dial.contentDescription = DateFormat.getTimeFormat(this).format(java.util.Date.from(now.toInstant()))
             }
             updateSky(now)
-            shiftForBurnIn(now.toEpochSecond() / 60)
+            shiftForBurnIn(minute)
         }
+        val second = (timestamp / 1_000 % 60).toInt()
         if (options.analog) {
             val dial = if (split) sideDial else analog
-            dial.show(now.hour, now.minute, now.second, options.seconds)
-        } else if (options.seconds) seconds.show(now.second, twoDigits[now.second], dayPeriod)
+            dial.show(localMinute.hour, localMinute.minute, second, options.showSeconds)
+        } else if (options.showSeconds) seconds.show(second, twoDigits[second], dayPeriod)
     }
 
     private fun updateSky(now: ZonedDateTime) {
@@ -354,16 +366,23 @@ class MainActivity : Activity() {
         }
     }
 
+    // Static dialogs should be allowed to time out while the moving clock stays awake.
+    private fun updateScreenAwake() {
+        root.keepScreenOn = !options.powerSaving || (sheet == null && locationDialog == null)
+    }
+
     private fun openSheet(title: Int, onDismiss: () -> Unit = {}, setup: ClockSheet.() -> Unit) {
         if (sheet != null || locationDialog != null) return
         val panel = ClockSheet(this, title)
         sheet = panel
         sheetId = title
+        updateScreenAwake()
         panel.setOnDismissListener {
             onDismiss()
             if (sheet === panel) {
                 sheet = null
                 sheetId = 0
+                updateScreenAwake()
             }
         }
         panel.setup()
@@ -390,7 +409,8 @@ class MainActivity : Activity() {
                 setLineSpacing(resources.displayMetrics.density * (if (wide) 1 else 3), 1f)
                 movementMethod = LinkMovementMethod.getInstance()
             }
-            renderDetails(details, weather.current(lat, lon), airQuality.current(lat, lon))
+            renderDetails(details, weather.current(lat, lon, manual = true),
+                airQuality.current(lat, lon, manual = true))
             currentDetails = details
             add(details, 7)
             placeButton { showLocationDialog() }
@@ -409,6 +429,7 @@ class MainActivity : Activity() {
         if (locating != null) finishLocation()
         openSheet(R.string.appearance) {
             controls(options) {
+                setConditionsActive(!options.minimal)
                 applyAppearance()
                 restartTicker()
             }
@@ -417,11 +438,14 @@ class MainActivity : Activity() {
     }
 
     private fun applyAppearance() {
+        updateScreenAwake()
+        weather.powerSaving = options.powerSaving
+        airQuality.powerSaving = options.powerSaving
         sideDial.visibility = if (split) View.VISIBLE else View.GONE
         analog.visibility = if (options.analog && !split) View.VISIBLE else View.GONE
         digits.visibility = if (options.analog && !split) View.GONE else View.VISIBLE
         dateRow.visibility = if (options.minimal) View.GONE else View.VISIBLE
-        seconds.visibility = if (options.seconds && !options.analog) View.VISIBLE else View.GONE
+        seconds.visibility = if (options.showSeconds && !options.analog) View.VISIBLE else View.GONE
         applyDim(ZonedDateTime.now())
     }
 
@@ -525,13 +549,21 @@ class MainActivity : Activity() {
 
     private fun trackDialog(dialog: AlertDialog) {
         locationDialog = dialog
-        dialog.setOnDismissListener { if (locationDialog === dialog) locationDialog = null }
+        updateScreenAwake()
+        dialog.setOnDismissListener {
+            if (locationDialog === dialog) {
+                locationDialog = null
+                updateScreenAwake()
+            }
+        }
         dialog.show()
     }
 
     private fun dismissLocationDialog() {
-        locationDialog?.dismiss()
+        val dialog = locationDialog ?: return
         locationDialog = null
+        dialog.dismiss()
+        updateScreenAwake()
     }
 
     private fun showLocationDialog() {
@@ -598,7 +630,7 @@ class MainActivity : Activity() {
         if (availW <= 0 || availH <= 0) return
 
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val showDial = options.seconds && !options.analog
+        val showDial = options.showSeconds && !options.analog
         val dialRatio = if (!showDial) 0f else if (landscape) 0.46f else 0.36f
         val probe = 100f
         val paint = TextPaint(hours.paint).apply { textSize = probe }
@@ -635,11 +667,25 @@ class MainActivity : Activity() {
         }
     }
 
-    // 整个表盘每分钟移动一点，横纵使用不同周期，避免静止和明显跳动。
+    // Triangle waves spread time evenly across the travel range, including near the ends.
     private fun shiftForBurnIn(minute: Long) {
-        val range = resources.displayMetrics.density * 6
-        fun offset(period: Int) = (range * sin(2 * PI * (minute % period) / period)).roundToInt()
-        root.scrollTo(offset(23), offset(29))
+        fun wave(period: Int): Float = 1f - abs(4f * Math.floorMod(minute, period.toLong()) / period - 2f)
+        val protect = options.powerSaving
+        val scale = if (protect) 0.88f else 1f
+        root.scaleX = scale
+        root.scaleY = scale
+        if (protect) {
+            // Translate the scaled view within its own margins. Scrolling this far would clip it.
+            root.scrollTo(0, 0)
+            fun travel(size: Int) = ((1f - scale) * size / 2).toInt()
+            root.translationX = (wave(43) * travel(root.width)).roundToInt().toFloat()
+            root.translationY = (wave(53) * travel(root.height)).roundToInt().toFloat()
+        } else {
+            root.translationX = 0f
+            root.translationY = 0f
+            val range = resources.displayMetrics.density * 6
+            root.scrollTo((wave(23) * range).roundToInt(), (wave(29) * range).roundToInt())
+        }
     }
 
     private fun toggleDim() {
@@ -650,9 +696,11 @@ class MainActivity : Activity() {
 
     private fun applyDim(now: ZonedDateTime) {
         val dim = options.dimmed(now)
+        // Reduce emitted light on OLED without replacing the phone's daytime auto-brightness.
+        val intensity = if (dim) 0.4f else 1f
+        root.alpha = if (options.powerSaving) intensity * 0.62f else intensity
         if (dimmed == dim) return
         dimmed = dim
-        root.alpha = if (dim) 0.4f else 1f
         window.attributes = window.attributes.apply {
             screenBrightness = if (dim) 0.02f
             else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE

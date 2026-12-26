@@ -8,10 +8,12 @@ import android.os.SystemClock
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 internal data class ConditionsText(
     val headline: String,
@@ -41,24 +43,33 @@ internal abstract class LocalConditions<T>(
     private val main = Handler(Looper.getMainLooper())
     private var place = ""
     private var generation = 0
-    private var retryAt = 0L
-    private var loading = false
-    private var failed = false
+    private var pending: Future<*>? = null
+    private var failedAt = 0L
+    private var retryFactor = 0L
+    var powerSaving = false
     var active = false
+        set(value) {
+            field = value
+            if (!value) cancelFetch()
+        }
 
-    fun current(latitude: Double, longitude: Double): ConditionsText {
+    @JvmOverloads
+    fun current(latitude: Double, longitude: Double, manual: Boolean = false): ConditionsText {
         val key = String.format(Locale.ROOT, "latitude=%.2f&longitude=%.2f", latitude, longitude)
         if (key != place) {
+            cancelFetch()
             place = key
-            generation++
-            loading = false
-            failed = false
-            retryAt = 0
+            retryFactor = 0
         }
+        // Check on the clock's existing ticks, without scheduling extra wakeups.
+        val interval = if (powerSaving) SAVER_MS else NORMAL_MS
         val cached = prefs.getString("place", null) == key
         val now = System.currentTimeMillis()
-        val fresh = cached && !needsRefresh(prefs) && now - prefs.getLong("fetched", 0) in 0L until 300_000L
-        if (active && !fresh && !loading && SystemClock.elapsedRealtime() >= retryAt) {
+        val fresh = cached && !needsRefresh(prefs) && now - prefs.getLong("fetched", 0) in 0L until interval
+        val failed = retryFactor != 0L
+        // Opening details can recover from an outage sooner, without bypassing a fresh cache.
+        val retryDelay = minOf(if (manual) MANUAL_RETRY_MS else MAX_RETRY_MS, interval * retryFactor)
+        if (active && !fresh && pending == null && SystemClock.elapsedRealtime() - failedAt >= retryDelay) {
             fetch(key, latitude, longitude)
         }
         if (!cached) return ConditionsText(context.getString(if (failed) unavailableText else loadingText))
@@ -76,22 +87,27 @@ internal abstract class LocalConditions<T>(
 
     private fun fetch(key: String, latitude: Double, longitude: Double) {
         val version = generation
-        loading = true
-        worker.execute {
+        pending = worker.submit {
             val result = try {
                 readCurrent(key, latitude, longitude)
             } catch (_: IOException) {
                 null
             } catch (_: JSONException) {
                 null
+            } catch (e: RuntimeException) {
+                // ExecutorService.submit would otherwise swallow the error and leave pending set.
+                android.util.Log.w("LocalConditions", "Update failed: ${e.javaClass.simpleName}")
+                null
             }
             main.post {
                 if (version != generation) return@post
-                loading = false
-                failed = result == null
+                pending = null
                 if (result == null) {
-                    retryAt = SystemClock.elapsedRealtime() + 300_000
+                    failedAt = SystemClock.elapsedRealtime()
+                    // Keep the multiplier separate so changing mode also adjusts a pending retry.
+                    retryFactor = (retryFactor * 2).coerceIn(1L, MAX_RETRY_MS / NORMAL_MS)
                 } else {
+                    retryFactor = 0
                     val editor = prefs.edit()
                     save(editor, result.first)
                     editor.putString("place", key).putLong("observed", result.second)
@@ -102,9 +118,14 @@ internal abstract class LocalConditions<T>(
         }
     }
 
+    private fun cancelFetch() {
+        generation++
+        pending?.cancel(true)
+        pending = null
+    }
+
     fun close() {
         active = false
-        generation++
         worker.shutdownNow()
     }
 
@@ -113,9 +134,18 @@ internal abstract class LocalConditions<T>(
         val current = JSONObject(download(url)).getJSONObject("current")
         return parse(current) to current.getLong("time") * 1000
     }
+
+    private companion object {
+        const val NORMAL_MS = 5 * 60_000L
+        const val SAVER_MS = 15 * 60_000L
+        const val MANUAL_RETRY_MS = 30_000L
+        const val MAX_RETRY_MS = 60 * 60_000L
+    }
 }
 
 internal fun downloadText(url: URL): String {
+    // A cancelled station request must not start a second request to the fallback service.
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
     val connection = url.openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 8_000

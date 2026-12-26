@@ -4,6 +4,8 @@
     <string name="hands">指针</string>
     <string name="seconds_option">显示秒数</string>
     <string name="second_hand_option">显示秒针</string>
+    <string name="power_saving">省电保护</string>
+    <string name="power_hint">调暗并缩小表盘，每分钟移动，暂时隐藏秒数或秒针。天气约每 15 分钟更新，弹窗随系统熄屏。</string>
     <string name="minimal">只显示时间</string>
     <string name="night_option">定时调暗</string>
     <string name="from_time">开始\u2002%1$s</string>

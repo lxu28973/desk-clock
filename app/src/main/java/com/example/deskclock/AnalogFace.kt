@@ -37,6 +37,8 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private val labels = Array(12) { if (it == 0) "12" else it.toString() }
     private val positions = FloatArray(24)
     private val ticks = FloatArray(48 * 4)
+    private val hours = HourMarks(8, 1.9f)
+    private val quarters = HourMarks(3, 2.8f)
 
     init {
         val bounds = Rect()
@@ -47,6 +49,10 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
             val y = -cos(a).toFloat()
             if (i % 5 == 0) {
                 val index = i / 5
+                if (index != 0) {
+                    val marks = if (index % 3 == 0) quarters else hours
+                    marks.add(x, y)
+                }
                 numerals.textSize = numeralSize(index)
                 numerals.getTextBounds("0", 0, 1, bounds)
                 positions[index * 2] = x * 105f
@@ -61,6 +67,26 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     }
 
     private fun numeralSize(index: Int) = if (index % 3 == 0) 33f else 27f
+
+    // Batch the gold indices and their bevels. Rotating the canvas is only needed for hands.
+    private class HourMarks(count: Int, val half: Float) {
+        val bars = FloatArray(count * 4)
+        val edges = FloatArray(count * 4)
+        private var pos = 0
+
+        fun add(x: Float, y: Float) {
+            bars[pos] = x * 142f
+            bars[pos + 1] = y * 142f
+            bars[pos + 2] = x * 127f
+            bars[pos + 3] = y * 127f
+            // Move the highlight half a bevel towards the left edge of the rotated index.
+            for (i in pos..pos + 2 step 2) {
+                edges[i] = bars[i] + y * half * 0.5f
+                edges[i + 1] = bars[i + 1] - x * half * 0.5f
+            }
+            pos += 4
+        }
+    }
 
     // Each hand has two separately lit facets and an edge visible over the numerals.
     private class Hand(length: Float, halfWidth: Float) {
@@ -131,24 +157,25 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         brush.strokeWidth = 1.6f
         canvas.drawLines(ticks, brush)
 
+        drawMarks(canvas, hours)
+        drawMarks(canvas, quarters)
         brush.style = Paint.Style.FILL
+        brush.color = gold
+        canvas.drawRect(-4.5f, -142f, -1.3f, -126f, brush)
+        canvas.drawRect(1.3f, -142f, 4.5f, -126f, brush)
         for (i in labels.indices) {
-            canvas.save()
-            canvas.rotate(i * 30f)
-            brush.color = gold
-            if (i == 0) {
-                canvas.drawRect(-4.5f, -142f, -1.3f, -126f, brush)
-                canvas.drawRect(1.3f, -142f, 4.5f, -126f, brush)
-            } else {
-                val half = if (i % 3 == 0) 2.8f else 1.9f
-                canvas.drawRect(-half, -142f, half, -127f, brush)
-                brush.color = 0xffffeaca.toInt()
-                canvas.drawRect(-half, -142f, 0f, -127f, brush)
-            }
-            canvas.restore()
             numerals.textSize = numeralSize(i)
             canvas.drawText(labels[i], positions[2 * i], positions[2 * i + 1], numerals)
         }
+    }
+
+    private fun drawMarks(canvas: Canvas, marks: HourMarks) {
+        brush.strokeWidth = marks.half * 2f
+        brush.color = gold
+        canvas.drawLines(marks.bars, brush)
+        brush.strokeWidth = marks.half
+        brush.color = 0xffffeaca.toInt()
+        canvas.drawLines(marks.edges, brush)
     }
 
     private fun drawHand(canvas: Canvas, hand: Hand, angle: Float) {

@@ -4,6 +4,8 @@
     <string name="hands">Analog</string>
     <string name="seconds_option">Show seconds</string>
     <string name="second_hand_option">Show second hand</string>
+    <string name="power_saving">Power saving</string>
+    <string name="power_hint">Dims and shifts a smaller clock every minute. Hides seconds and updates weather about every 15 minutes. Dialogs follow the screen timeout.</string>
     <string name="minimal">Clock only</string>
     <string name="night_option">Auto-dim at night</string>
     <string name="from_time">Start\u2002%1$s</string>

@@ -22,6 +22,10 @@ internal class DisplayOptions(private val prefs: SharedPreferences) {
         set(value) { field = value; prefs.edit().putBoolean("analog", value).apply() }
     var seconds = prefs.getBoolean("seconds", true)
         set(value) { field = value; prefs.edit().putBoolean("seconds", value).apply() }
+    var powerSaving = prefs.getBoolean("powerSaving", false)
+        set(value) { field = value; prefs.edit().putBoolean("powerSaving", value).apply() }
+    val showSeconds get() = seconds && !powerSaving
+    val tickMillis get() = if (showSeconds) 1_000L else 60_000L
     var minimal = prefs.getBoolean("minimal", false)
         set(value) { field = value; prefs.edit().putBoolean("minimal", value).apply() }
     var hours = NightHours(prefs.getInt("nightStart", 22 * 60), prefs.getInt("nightEnd", 7 * 60))
