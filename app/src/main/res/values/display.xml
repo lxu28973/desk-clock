@@ -5,14 +5,14 @@
     <string name="seconds_option">Show seconds</string>
     <string name="second_hand_option">Show second hand</string>
     <string name="power_saving">Power saving</string>
-    <string name="power_hint">Dims and shifts a smaller clock every minute. Hides seconds and updates weather about every 15 minutes. Dialogs follow the screen timeout.</string>
+    <string name="power_hint">A smaller, dimmer clock moves each minute. Seconds stay hidden. Weather updates about every 15 min. Dialogs use the screen timeout.</string>
     <string name="minimal">Clock only</string>
     <string name="night_option">Auto-dim at night</string>
     <string name="from_time">Start\u2002%1$s</string>
     <string name="until_time">End\u2002%1$s</string>
     <string name="same_time">Choose different start and end times.</string>
-    <string name="gesture_hint">Tap the time to dim or brighten it. Hold the time to open settings, even in clock-only mode.</string>
-    <string name="auto_hint">%1$s\nA tap overrides the schedule until the next switch.</string>
+    <string name="gesture_hint">Tap the time to dim or restore it. Hold for settings.</string>
+    <string name="auto_hint">%1$s\nManual changes last until the next switch.</string>
     <string name="sky_details">Sun and moon</string>
     <string name="place_option">Change location</string>
     <string name="weather_sources">Current conditions</string>

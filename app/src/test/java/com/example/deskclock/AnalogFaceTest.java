@@ -57,13 +57,23 @@ public class AnalogFaceTest {
         int size = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY);
         Bitmap image = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
-        for (int second : new int[]{14, 15, 59, 0}) {
+        for (int second : new int[]{14, 15, 30, 45, 59, 0}) {
             view.show(second, String.valueOf(second), "");
             view.measure(size, size);
             view.layout(0, 0, 320, 320);
             image.eraseColor(Color.BLACK);
             view.draw(canvas);
             assertTrue(Color.red(image.getPixel(160, 35)) > 150);
+            if (second % 15 == 0) {
+                // The tip is lit but its glow has faded before reaching a view edge.
+                double radians = Math.toRadians(second * 6);
+                for (int distance : new int[]{141, 159}) {
+                    int x = 160 + (int)Math.round(Math.sin(radians) * distance);
+                    int y = 160 - (int)Math.round(Math.cos(radians) * distance);
+                    int value = Color.red(image.getPixel(x, y));
+                    assertTrue("marker at second " + second, distance == 141 ? value > 200 : value < 20);
+                }
+            }
             assertEquals(second >= 15, Color.red(image.getPixel(284, 160)) > 150);
             assertEquals(second == 59, Color.red(image.getPixel(146, 30)) > 150);
         }
@@ -78,5 +88,16 @@ public class AnalogFaceTest {
         assertTrue(Color.red(draw(320, 320).getPixel(100, 160)) > 120);
         dial.show(12, 0, 45, false);
         assertTrue(midnight.sameAs(draw(320, 320)));
+    }
+
+    @Test @Config(qualifiers = "xhdpi")
+    public void compactPreviewKeepsHandsAndRestoresFullDialWhenEnlarged() {
+        dial.show(3, 0, 0, false);
+        Bitmap full = draw(640, 640);
+        Bitmap preview = draw(224, 104); // 52 dp high in the face picker.
+        assertEquals(0, Color.alpha(preview.getPixel(58, 52)));
+        assertTrue(Color.red(preview.getPixel(112, 35)) > 120);
+        assertTrue(Color.red(preview.getPixel(127, 52)) > 120);
+        assertTrue(full.sameAs(draw(640, 640)));
     }
 }

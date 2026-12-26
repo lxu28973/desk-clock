@@ -80,6 +80,7 @@ public class ClockControlsTest {
             assertTrue(activity.findViewById(R.id.sky).isShown());
             assertTrue(activity.findViewById(R.id.date_row).isShown());
             assertTrue(root.getKeepScreenOn());
+            assertFalse(((ClockDigits)root.findViewById(R.id.hours)).getShowRim());
             assertEquals(0.88f, root.getScaleX(), .001f);
             assertEquals(0.62f, root.getAlpha(), .001f);
             root.performClick();
@@ -97,6 +98,7 @@ public class ClockControlsTest {
             seconds = settings.findViewById(R.id.show_seconds);
             assertTrue(seconds.isEnabled() && seconds.isChecked());
             assertTrue(activity.findViewById(R.id.seconds).isShown());
+            assertTrue(((ClockDigits)root.findViewById(R.id.minutes)).getShowRim());
             assertEquals(1f, root.getScaleY(), 0f);
             assertEquals(0f, root.getTranslationX(), 0f);
             assertEquals(0f, root.getTranslationY(), 0f);

@@ -58,7 +58,7 @@
             android:textSize="20sp"
             android:visibility="gone" />
 
-        <LinearLayout
+        <com.example.deskclock.DateRow
             android:id="@+id/date_row"
             android:minHeight="34dp"
             android:contentDescription="@string/appearance"
@@ -93,7 +93,7 @@
                 android:layout_marginStart="14dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_tune" />
-        </LinearLayout>
+        </com.example.deskclock.DateRow>
 
         <TextView
             android:id="@+id/sky"

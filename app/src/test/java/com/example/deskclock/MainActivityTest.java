@@ -146,6 +146,11 @@ public class MainActivityTest {
             assertTrue(footer.getText().toString().contains("29°C"));
             Spanned weather = (Spanned) footer.getText();
             assertEquals(1, weather.getSpans(0, weather.length(), WeatherIconSpan.class).length);
+            assertEquals(3, weather.getSpans(0, weather.length(), MetricIconSpan.class).length);
+            int apparent = weather.toString().indexOf("29°C");
+            var colors = weather.getSpans(apparent, apparent + 1, android.text.style.ForegroundColorSpan.class);
+            assertTrue(java.util.Arrays.stream(colors)
+                .anyMatch(span -> span.getForegroundColor() == app.getColor(R.color.accent)));
             for (int id : new int[]{R.id.hours, R.id.minutes, R.id.seconds, R.id.date, R.id.weekday, R.id.sky}) {
                 TextView label = activity.findViewById(id);
                 assertTrue(label.getText() + " needs " + label.getLayout().getHeight() + "px, has " + label.getHeight(),

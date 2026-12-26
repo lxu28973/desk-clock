@@ -6,11 +6,11 @@
     android:gravity="center_horizontal"
     android:orientation="vertical">
 
-    <TextView
+    <com.example.deskclock.ClockDigits
         android:id="@+id/hours"
         style="@style/ClockDigits" />
 
-    <TextView
+    <com.example.deskclock.ClockDigits
         android:id="@+id/minutes"
         style="@style/ClockDigits" />
 

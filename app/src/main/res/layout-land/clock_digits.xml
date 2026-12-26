@@ -6,19 +6,16 @@
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
-    <TextView
+    <com.example.deskclock.ClockDigits
         android:id="@+id/hours"
         style="@style/ClockDigits" />
 
-    <TextView
+    <com.example.deskclock.ClockColon
         android:id="@+id/colon"
         style="@style/ClockDigits"
-        android:scaleX="0.72"
-        android:scaleY="0.72"
-        android:textColor="@color/colon"
         android:text="@string/colon" />
 
-    <TextView
+    <com.example.deskclock.ClockDigits
         android:id="@+id/minutes"
         style="@style/ClockDigits" />
 

@@ -3,19 +3,30 @@ package com.example.deskclock
 import android.app.Activity
 import android.app.Dialog
 import android.app.TimePickerDialog
-import android.graphics.Color
+import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.SpannableStringBuilder
 import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Window
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -29,6 +40,9 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     private val gold = context.getColor(R.color.accent)
     private val ivory = context.getColor(R.color.time)
     private val secondary = context.getColor(R.color.secondary)
+    private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val rule = 0x29e4cfa7
+    private val hairline = maxOf(1, dp(1) / 2)
     private val available = (activity.window.decorView.width.takeIf { it > 0 }
         ?: context.resources.displayMetrics.widthPixels) - dp(28)
     val wide = available >= dp(540) && titleId != R.string.sky_details
@@ -39,8 +53,8 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         setPadding(dp(20), 0, dp(20), dp(16))
         addView(first, LayoutParams(0, WRAP_CONTENT, 1f))
         if (wide) {
-            addView(View(context).apply { setBackgroundColor(0x25f2c783) },
-                LayoutParams(dp(1), MATCH_PARENT).apply { marginStart = dp(14); marginEnd = dp(14) })
+            addView(View(context).apply { setBackgroundColor(rule) },
+                LayoutParams(hairline, MATCH_PARENT).apply { marginStart = dp(16); marginEnd = dp(16) })
             addView(second, LayoutParams(0, WRAP_CONTENT, 1f))
         }
     }
@@ -49,7 +63,13 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     private fun panel(color: Int, radius: Int, border: Int = 0) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
-        if (border != 0) setStroke(dp(1), border)
+        if (border != 0) setStroke(hairline, border)
+    }
+
+    private fun ripple(surface: Drawable) = RippleDrawable(ColorStateList.valueOf(0x29f2c783), surface, null)
+
+    private fun icon(res: Int, color: Int = gold) = context.getDrawable(res)!!.mutate().apply {
+        setTint(color)
     }
 
     private fun label(value: String, size: Float, color: Int = ivory) = TextView(context).apply {
@@ -63,16 +83,25 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         setCanceledOnTouchOutside(true)
         val header = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(6), dp(6), dp(6))
-            addView(label(context.getString(titleId), 21f).apply {
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(20), dp(5), dp(8), dp(5))
+            val symbol = when (titleId) {
+                R.string.appearance -> R.drawable.ic_tune
+                R.string.sky_details -> R.drawable.ic_clock_night
+                else -> R.drawable.ic_clock_weather
+            }
+            addView(label(context.getString(titleId), 20f).apply {
+                typeface = medium
+                gravity = Gravity.CENTER_VERTICAL
+                compoundDrawablePadding = dp(10)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(icon(symbol), null, null, null)
+                if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+                if (this@ClockSheet.width < dp(320) && titleId == R.string.conditions_details) textSize = 17f
             }, LayoutParams(0, WRAP_CONTENT, 1f))
             addView(ImageButton(context).apply {
                 id = R.id.panel_close
                 contentDescription = context.getString(R.string.dismiss_panel)
                 setImageResource(R.drawable.ic_close)
-                background = RippleDrawable(android.content.res.ColorStateList.valueOf(0x30ffffff),
-                    null, panel(Color.WHITE, 24))
+                background = InsetDrawable(ripple(panel(0x10fff9ee, 16, 0x19fff9ee)), dp(8))
                 setOnClickListener { dismiss() }
             }, dp(48), dp(48))
         }
@@ -85,7 +114,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             }, MATCH_PARENT, WRAP_CONTENT)
         })
         window?.apply {
-            setBackgroundDrawable(panel(context.getColor(R.color.dialog_background), 24, 0xff393329.toInt()))
+            setBackgroundDrawable(panel(context.getColor(R.color.dialog_background), 24, 0xff554734.toInt()))
             setDimAmount(0.82f)
             setLayout(width, WRAP_CONTENT)
             setTitle(context.getString(titleId))
@@ -101,8 +130,8 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             column = second
             return
         }
-        column.addView(View(context).apply { setBackgroundColor(0x25f2c783) },
-            LayoutParams(MATCH_PARENT, dp(1)).apply { topMargin = dp(14); bottomMargin = dp(12) })
+        column.addView(View(context).apply { setBackgroundColor(rule) },
+            LayoutParams(MATCH_PARENT, hairline).apply { topMargin = dp(14); bottomMargin = dp(8) })
     }
 
     fun caption(res: Int) = add(label(context.getString(res), 14f, gold))
@@ -111,24 +140,59 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         column = if (wide && titleId == R.string.appearance) second else first
         add(label(context.getString(R.string.place_option), 15f, gold).apply {
             id = R.id.change_place
-            gravity = Gravity.CENTER
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
             minHeight = dp(48)
-            background = panel(0x12f2c783, 14)
+            background = ripple(panel(0x12f2c783, 14, 0x30f2c783))
+            setPaddingRelative(dp(14), 0, dp(12), 0)
+            compoundDrawablePadding = dp(10)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                icon(R.drawable.ic_clock_pin), null, icon(R.drawable.ic_clock_next), null)
             setOnClickListener { dismiss(); onClick() }
         }, 14)
     }
 
-    private fun switchRow(res: Int, viewId: Int, checked: Boolean, change: (Boolean) -> Unit) {
-        add(Switch(context).apply {
+    private fun controlColors(on: Int, off: Int, disabled: Int) = ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+        intArrayOf(disabled, on, off)
+    )
+
+    private fun switchRow(res: Int, symbol: Int, viewId: Int, checked: Boolean, change: (Boolean) -> Unit): Switch {
+        val control = Switch(context).apply {
             id = viewId
             text = context.getString(res)
-            textSize = 16f
-            setTextColor(ivory)
+            textSize = 15f
+            setTextColor(controlColors(ivory, ivory, secondary))
+            gravity = Gravity.CENTER_VERTICAL
             minHeight = dp(48)
-            switchPadding = dp(12)
+            compoundDrawablePadding = dp(10)
+            val glyph = icon(symbol).apply { setTintList(controlColors(gold, secondary, 0xff817d76.toInt())) }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(glyph, null, null, null)
+            showText = false
+            switchPadding = dp(8)
+            switchMinWidth = dp(42)
+            splitTrack = false
+            thumbDrawable = InsetDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setSize(dp(18), dp(18))
+                color = controlColors(0xff32230e.toInt(), 0xffd7d4cc.toInt(), 0xff77736d.toInt())
+            }, 0, dp(3), 0, dp(3))
+            trackDrawable = object : GradientDrawable() {
+                override fun getPadding(padding: Rect): Boolean {
+                    // Match the thumb insets so Switch does not crop the track vertically.
+                    val inset = dp(3)
+                    padding.set(inset, inset, inset, inset)
+                    return true
+                }
+            }.apply {
+                setSize(dp(42), dp(24))
+                cornerRadius = dp(12).toFloat()
+                color = controlColors(gold, 0xff494742.toInt(), 0xff302e2a.toInt())
+            }
             isChecked = checked
             setOnCheckedChangeListener { _, value -> change(value) }
-        })
+        }
+        add(control)
+        return control
     }
 
     private var picker: TimePickerDialog? = null
@@ -137,99 +201,156 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         super.dismiss()
     }
 
-    fun controls(options: DisplayOptions, refresh: () -> Unit) {
-        val faces = LinearLayout(context)
-        val previews = listOf(false, true).map { analog ->
-            val face = LinearLayout(context).apply {
-                id = if (analog) R.id.face_analog else R.id.face_digital
+    private fun faceChoice(analog: Boolean, preview: View): FrameLayout {
+        val name = context.getString(if (analog) R.string.hands else R.string.digital)
+        val caption = label(name, 14f)
+        val badge = ImageView(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setImageResource(R.drawable.ic_clock_selected)
+        }
+        return object : FrameLayout(context) {
+            override fun setSelected(selected: Boolean) {
+                super.setSelected(selected)
+                badge.visibility = if (selected) VISIBLE else INVISIBLE
+                caption.setTextColor(if (selected) gold else secondary)
+                background = ripple(panel(0xff0b0b0a.toInt(), 16, 0xff4b4439.toInt()).apply {
+                    if (selected) {
+                        colors = intArrayOf(0xff332a1e.toInt(), 0xff191610.toInt())
+                        orientation = GradientDrawable.Orientation.TL_BR
+                        setStroke(dp(1), gold)
+                    }
+                })
+            }
+
+            override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(info)
+                info.className = RadioButton::class.java.name
+                info.isCheckable = true
+                info.isChecked = isSelected
+            }
+        }.apply {
+            id = if (analog) R.id.face_analog else R.id.face_digital
+            contentDescription = name
+            isFocusable = true
+            addView(LinearLayout(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(10), dp(2), dp(10))
-                val image = if (analog) AnalogFace(context).apply { show(10, 8, 36, true) }
-                    else label("10:08", 30f).apply {
-                        typeface = resources.getFont(R.font.clock_digits)
-                        gravity = Gravity.CENTER
-                        setAutoSizeTextTypeUniformWithConfiguration(10, 31, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
-                    }
-                image.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                addView(image, MATCH_PARENT, dp(52))
-                addView(label(context.getString(if (analog) R.string.hands else R.string.digital), 14f),
-                    LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-            }
-            faces.addView(face, LayoutParams(0, WRAP_CONTENT, 1f).apply { if (analog) marginStart = dp(12) })
-            face
+                setPadding(dp(5), dp(10), dp(5), dp(9))
+                addView(preview, LayoutParams(MATCH_PARENT, dp(56)))
+                addView(caption, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            }, MATCH_PARENT, WRAP_CONTENT)
+            addView(badge, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(8)
+                marginEnd = dp(8)
+            })
         }
-        fun highlightFaces() = previews.forEachIndexed { index, face ->
-            val chosen = (index == 1) == options.analog
-            face.isSelected = chosen
-            face.background = panel(if (chosen) 0xff2b241b.toInt() else 0xff0b0b0a.toInt(),
-                16, if (chosen) gold else 0xff35322b.toInt())
-            (face.getChildAt(1) as TextView).setTextColor(if (chosen) gold else secondary)
+    }
+
+    private fun rowDivider() {
+        column.addView(View(context).apply { setBackgroundColor(rule) },
+            LayoutParams(MATCH_PARENT, hairline).apply { marginStart = dp(30) })
+    }
+
+    fun controls(options: DisplayOptions, refresh: () -> Unit) {
+        val faces = LinearLayout(context)
+        val analog = AnalogFace(context)
+        val dial = label("36", 9f, gold).apply {
+            background = panel(0, 10, gold)
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 9f)
         }
-        fun select() {
-            highlightFaces()
-            body.findViewById<Switch>(R.id.show_seconds).setText(
-                if (options.analog) R.string.second_hand_option else R.string.seconds_option
-            )
+        val digital = LinearLayout(context).apply {
+            gravity = Gravity.CENTER
+            isBaselineAligned = false
+            setPaddingRelative(dp(3), 0, dp(3), 0)
+            addView(label("", 30f).apply {
+                text = SpannableStringBuilder("10:08").apply { setSpan(ForegroundColorSpan(gold), 2, 3, 0) }
+                typeface = resources.getFont(R.font.clock_digits)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(10, 31, 1, TypedValue.COMPLEX_UNIT_DIP)
+            }, LayoutParams(0, dp(44), 1f))
+            addView(dial, LayoutParams(dp(19), dp(19)).apply {
+                marginStart = dp(3)
+                marginEnd = dp(6)
+            })
+        }
+        val previews = listOf(faceChoice(false, digital), faceChoice(true, analog))
+        lateinit var seconds: Switch
+        fun syncFace() {
+            previews.forEachIndexed { index, face -> face.isSelected = (index == 1) == options.analog }
+            seconds.setText(if (options.analog) R.string.second_hand_option else R.string.seconds_option)
+        }
+        fun syncSeconds() {
+            seconds.isEnabled = !options.powerSaving
+            seconds.isChecked = options.showSeconds
+            analog.show(10, 8, 36, options.showSeconds)
+            dial.visibility = if (options.showSeconds) View.VISIBLE else View.GONE
         }
         previews.forEachIndexed { index, face ->
+            faces.addView(face, LayoutParams(0, WRAP_CONTENT, 1f).apply { if (index == 1) marginStart = dp(12) })
             face.setOnClickListener {
                 options.analog = index == 1
-                select()
+                syncFace()
                 refresh()
             }
         }
         add(faces)
-        fun syncSeconds() {
-            body.findViewById<Switch>(R.id.show_seconds).apply {
-                isEnabled = !options.powerSaving
-                setTextColor(if (isEnabled) ivory else secondary)
-                isChecked = options.showSeconds
-            }
-        }
-        switchRow(R.string.power_saving, R.id.power_saving, options.powerSaving) {
+        switchRow(R.string.power_saving, R.drawable.ic_clock_power, R.id.power_saving, options.powerSaving) {
             options.powerSaving = it
             syncSeconds()
             refresh()
         }
-        add(label(context.getString(R.string.power_hint), 13f, secondary))
+        add(label(context.getString(R.string.power_hint), 13f, secondary).apply {
+            setPaddingRelative(dp(30), 0, 0, 0)
+            setLineSpacing(dp(1).toFloat(), 1f)
+        })
         divider()
-        switchRow(R.string.seconds_option, R.id.show_seconds, options.showSeconds) {
+        seconds = switchRow(R.string.seconds_option, R.drawable.ic_clock_seconds, R.id.show_seconds, options.showSeconds) {
             if (options.showSeconds != it) {
                 options.seconds = it
+                syncSeconds()
                 refresh()
             }
         }
         syncSeconds()
-        select()
-        switchRow(R.string.minimal, R.id.clock_only, options.minimal) {
+        syncFace()
+        rowDivider()
+        switchRow(R.string.minimal, R.drawable.ic_clock_minimal, R.id.clock_only, options.minimal) {
             options.minimal = it
             refresh()
         }
+        rowDivider()
         val times = LinearLayout(context)
-        val hint = label("", 13f, secondary).apply { setLineSpacing(dp(3).toFloat(), 1f) }
+        val hint = label("", 13f, secondary).apply { setLineSpacing(dp(1).toFloat(), 1f) }
         fun updateHint() {
             times.visibility = if (options.automatic) View.VISIBLE else View.GONE
             val gestures = context.getString(R.string.gesture_hint)
             hint.text = if (options.automatic) context.getString(R.string.auto_hint, gestures) else gestures
         }
-        switchRow(R.string.night_option, R.id.auto_dim, options.automatic) {
+        switchRow(R.string.night_option, R.drawable.ic_clock_night, R.id.auto_dim, options.automatic) {
             options.automatic = it
             updateHint()
             refresh()
         }
         for (start in listOf(true, false)) {
-            val button = label("", 15f, gold).apply {
+            val button = label("", 16f, gold).apply {
                 id = if (start) R.id.dim_start else R.id.dim_end
                 gravity = Gravity.CENTER
                 minHeight = dp(48)
-                background = panel(0x12f2c783, 12)
+                background = ripple(panel(0xff0d0d0c.toInt(), 12, 0xff504331.toInt()))
             }
             fun value() = if (start) options.hours.start else options.hours.end
             fun updateText() {
                 val date = Calendar.getInstance().apply { set(2000, 0, 1, value() / 60, value() % 60) }
                 val label = if (start) R.string.from_time else R.string.until_time
-                button.text = context.getString(label, DateFormat.getTimeFormat(context).format(date.time))
+                val time = DateFormat.getTimeFormat(context).format(date.time)
+                button.text = SpannableStringBuilder(context.getString(label, time)).apply {
+                    val end = length - time.length
+                    setSpan(RelativeSizeSpan(0.82f), 0, end, 0)
+                    setSpan(ForegroundColorSpan(secondary), 0, end, 0)
+                }
             }
             updateText()
             button.setOnClickListener {
@@ -251,6 +372,12 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         add(times)
         updateHint()
         if (wide) column = first
-        add(hint, 10)
+        add(LinearLayout(context).apply {
+            addView(ImageView(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setImageResource(R.drawable.ic_clock_help)
+            }, dp(20), dp(20))
+            addView(hint, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        }, 12)
     }
 }

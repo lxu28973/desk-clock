@@ -18,9 +18,13 @@ import java.util.concurrent.Future
 internal data class ConditionsText(
     val headline: String,
     val details: String = headline,
-    val metrics: List<String> = emptyList(),
-    val icon: WeatherIcon? = null
-)
+    val icon: WeatherIcon? = null,
+    val apparent: String? = null,
+    val wind: String? = null,
+    val uv: String? = null
+) {
+    val metrics get() = listOfNotNull(wind, uv)
+}
 
 internal abstract class LocalConditions<T>(
     protected val context: Context,

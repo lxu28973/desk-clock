@@ -9,9 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
-import android.graphics.LinearGradient
 import android.graphics.Rect
-import android.graphics.Shader
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -19,8 +17,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.Layout
-import android.text.Spannable
-import android.text.SpannableStringBuilder
 import android.text.TextPaint
 import android.text.format.DateFormat
 import android.text.method.LinkMovementMethod
@@ -32,7 +28,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
-import androidx.core.text.scale
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -51,8 +46,8 @@ class MainActivity : Activity() {
     private lateinit var root: View
     private lateinit var dateRow: View
     private lateinit var content: View
-    private lateinit var hours: TextView
-    private lateinit var minutes: TextView
+    private lateinit var hours: ClockDigits
+    private lateinit var minutes: ClockDigits
     private lateinit var seconds: SecondsView
     private lateinit var date: TextView
     private lateinit var weekday: TextView
@@ -323,29 +318,7 @@ class MainActivity : Activity() {
         val air = airQuality.current(lat, lon)
         currentDetails?.let { renderDetails(it, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val text = SpannableStringBuilder()
-        forecast.icon?.let {
-            text.append("\u00a0", WeatherIconSpan(this, it, skyMap.isDaylight), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        text.color(getColor(R.color.time)) { scale(1.20f) { append(forecast.headline) } }
-        // 小屏幕优先显示天气读数，避免图标单独占一行。
-        if (forecast.icon != null && Layout.getDesiredWidth(text, sky.paint) > sky.width) {
-            text.delete(0, 1)
-        }
-        val separator = "  ·  "
-        val metrics = (forecast.metrics + air.headline).joinToString(separator)
-        if (sky.width > 0 && forecast.metrics.isNotEmpty() && Layout.getDesiredWidth(metrics, sky.paint) > sky.width) {
-            text.append("\n").append(forecast.metrics.joinToString(separator)).append("\n").append(air.headline)
-        } else {
-            val split = text.length
-            text.color(getColor(R.color.sun_track)) { append("\u2003│\u2003") }
-            val end = text.length
-            text.append(metrics)
-            if (!landscape || (sky.width > 0 && Layout.getDesiredWidth(text, sky.paint) > sky.width)) {
-                text.replace(split, end, "\n")
-            }
-        }
-        sky.text = text
+        sky.showConditions(forecast, air, skyMap.isDaylight, landscape)
     }
 
     private fun renderDetails(label: TextView, forecast: ConditionsText, air: ConditionsText) {
@@ -439,6 +412,8 @@ class MainActivity : Activity() {
 
     private fun applyAppearance() {
         updateScreenAwake()
+        hours.showRim = !options.powerSaving
+        minutes.showRim = !options.powerSaving
         weather.powerSaving = options.powerSaving
         airQuality.powerSaving = options.powerSaving
         sideDial.visibility = if (split) View.VISIBLE else View.GONE
@@ -631,7 +606,7 @@ class MainActivity : Activity() {
 
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val showDial = options.showSeconds && !options.analog
-        val dialRatio = if (!showDial) 0f else if (landscape) 0.46f else 0.36f
+        val dialRatio = if (!showDial) 0f else if (landscape) 0.48f else 0.37f
         val probe = 100f
         val paint = TextPaint(hours.paint).apply { textSize = probe }
         val line = (paint.descent() - paint.ascent()) / probe
@@ -644,21 +619,16 @@ class MainActivity : Activity() {
         val size = minOf(byWidth * 0.97f, byHeight).coerceAtLeast(1f)
         hours.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
         minutes.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-        val fill = LinearGradient(0f, size * 0.05f, 0f, size * 0.98f,
-            0xfffffcf6.toInt(), 0xffeadbc3.toInt(), Shader.TileMode.CLAMP)
-        hours.paint.shader = fill
-        minutes.paint.shader = fill
         if (showDial) seconds.fit(size * dialRatio, use24h)
         if (landscape) {
-            // 字体里的冒号通常偏下，按字形的实际边界与数字居中。
+            // Align the separator and the seconds dial with the visible numeral height.
             val colon = findViewById<TextView>(R.id.colon)
             colon.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             val bounds = Rect()
             hours.paint.getTextBounds(pair, 0, pair.length, bounds)
             val center = bounds.centerY()
             seconds.translationY = center - (hours.paint.ascent() + hours.paint.descent()) / 2
-            colon.paint.getTextBounds(":", 0, 1, bounds)
-            colon.translationY = (center - bounds.centerY()) * colon.scaleY
+            colon.translationY = seconds.translationY
         } else {
             // 收紧两行大数字之间的留白，给秒数和日期多留一点间隔。
             hours.translationY = 0.028f * size

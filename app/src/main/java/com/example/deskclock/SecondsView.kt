@@ -2,7 +2,11 @@ package com.example.deskclock
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -20,6 +24,12 @@ class SecondsView(context: Context, attrs: AttributeSet) : TextView(context, att
     private val gold = context.getColor(R.color.accent)
     private var second = 0
     private val core = context.getColor(R.color.sun_core)
+    private val disk = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val progress = Paint(ring).apply { style = Paint.Style.STROKE }
+    private val markerLight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(core, 0x80efb058.toInt(), 0x00efb058),
+            floatArrayOf(.32f, .43f, 1f), Shader.TileMode.CLAMP)
+    }
     private val index = context.getColor(R.color.sun_track)
     private val majorTicks = FloatArray(12 * 4)
     private val minorTicks = FloatArray(48 * 4)
@@ -58,7 +68,16 @@ class SecondsView(context: Context, attrs: AttributeSet) : TextView(context, att
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val center = w * 0.5f
-        val radius = center * 0.94f
+        val radius = center * .88f
+        if (radius <= 0f) return
+        disk.shader = RadialGradient(center, center, radius,
+            intArrayOf(0xff0d0b09.toInt(), 0xff1d1811.toInt(), 0xff443523.toInt(), 0xff0a0907.toInt()),
+            floatArrayOf(.10f, .72f, .735f, .751f), Shader.TileMode.CLAMP)
+        progress.strokeWidth = (w * .012f).coerceAtLeast(1f)
+        progress.shader = SweepGradient(center, center, intArrayOf(0xffa57b42.toInt(),
+            gold, 0xffeab056.toInt(), core), floatArrayOf(0f, .66f, .88f, 1f))
+        paint.shader = LinearGradient(0f, center * .62f, 0f, center * 1.38f,
+            0xffffedc3.toInt(), gold, Shader.TileMode.CLAMP)
         var major = 0
         var minor = 0
         for (i in 0 until 60) {
@@ -68,9 +87,9 @@ class SecondsView(context: Context, attrs: AttributeSet) : TextView(context, att
             val large = i % 5 == 0
             val points = if (large) majorTicks else minorTicks
             val offset = (if (large) major++ else minor++) * 4
-            val inner = if (large) 0.77f else 0.84f
-            points[offset] = center + x * 0.89f
-            points[offset + 1] = center + y * 0.89f
+            val inner = if (large) .82f else .89f
+            points[offset] = center + x * .947f
+            points[offset + 1] = center + y * .947f
             points[offset + 2] = center + x * inner
             points[offset + 3] = center + y * inner
         }
@@ -91,24 +110,30 @@ class SecondsView(context: Context, attrs: AttributeSet) : TextView(context, att
 
     override fun onDraw(canvas: Canvas) {
         val center = width * 0.5f
-        val radius = center * 0.94f
+        val radius = center * .88f
         val inset = center - radius
+        canvas.drawCircle(center, center, radius, disk)
         ring.style = Paint.Style.STROKE
-        ring.strokeWidth = (width * 0.009f).coerceAtLeast(1f)
+        ring.strokeWidth = (width * 0.008f).coerceAtLeast(1f)
         ring.color = track
         canvas.drawCircle(center, center, radius, ring)
-        ring.color = gold
         val sweep = second * 6f
-        canvas.drawArc(inset, inset, width - inset, height - inset, -90f, sweep, false, ring)
         // The marker at 12 o'clock is already lit at second zero.
         val litMajor = second / 5 + 1
         drawTicks(canvas, majorTicks, litMajor, 0.012f, index)
         drawTicks(canvas, minorTicks, second + 1 - litMajor, 0.006f, track)
         canvas.save()
-        canvas.rotate(sweep, center, center)
+        // Rotate the sweep with the tip, keeping the brightest part at the current second.
+        canvas.rotate(sweep - 90f, center, center)
+        canvas.drawArc(inset, inset, width - inset, height - inset, -sweep, sweep, false, progress)
+        // Reserve the outer six percent for the halo, even at the cardinal marks.
+        val lightRadius = width * .06f
+        canvas.translate(center + radius, center)
+        canvas.scale(lightRadius, lightRadius)
+        canvas.drawCircle(0f, 0f, 1f, markerLight)
         ring.style = Paint.Style.FILL
         ring.color = core
-        canvas.drawCircle(center, inset, width * 0.029f, ring)
+        canvas.drawCircle(0f, 0f, .43f, ring)
         canvas.restore()
         super.onDraw(canvas)
     }

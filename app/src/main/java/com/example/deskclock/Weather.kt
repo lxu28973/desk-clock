@@ -115,7 +115,7 @@ internal class Weather(
                 add(model.joinToString(" · "))
             }
         }.joinToString("\n")
-        return ConditionsText(headline, details, listOfNotNull(wind, uv), icon)
+        return ConditionsText(headline, details, icon, apparent, wind, uv)
     }
 }
 
