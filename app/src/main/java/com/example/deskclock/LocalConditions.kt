@@ -21,7 +21,8 @@ internal data class ConditionsText(
     val icon: WeatherIcon? = null,
     val apparent: String? = null,
     val wind: String? = null,
-    val uv: String? = null
+    val uv: String? = null,
+    val cached: Boolean = false
 ) {
     val metrics get() = listOfNotNull(wind, uv)
 }
@@ -33,7 +34,7 @@ internal abstract class LocalConditions<T>(
     private val variables: String,
     private val loadingText: Int,
     private val unavailableText: Int,
-    private val maxAgeMillis: Long,
+    protected val maxAgeMillis: Long,
     private val changed: () -> Unit,
     protected val download: (URL) -> String = ::downloadText
 ) {
@@ -84,6 +85,7 @@ internal abstract class LocalConditions<T>(
         val stamp = java.text.DateFormat.getDateTimeInstance(
             java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(observed))
         return text.copy(
+            cached = true,
             headline = context.getString(R.string.short_cached, text.headline),
             details = context.getString(R.string.weather_cached, text.details, stamp)
         )

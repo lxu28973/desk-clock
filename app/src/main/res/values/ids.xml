@@ -5,6 +5,7 @@
     <item type="id" name="face_amber" />
     <item type="id" name="face_star" />
     <item type="id" name="face_mint" />
+    <item type="id" name="weather_background" />
     <item type="id" name="power_saving" />
     <item type="id" name="show_seconds" />
     <item type="id" name="clock_only" />

@@ -282,6 +282,11 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         }
         val tiles = previews.mapValues { (face, preview) -> faceChoice(face, preview) }
         lateinit var seconds: Switch
+        lateinit var landscape: Switch
+        fun syncLandscape() {
+            landscape.isEnabled = !options.powerSaving && !options.minimal
+            landscape.isChecked = options.showLandscape
+        }
         fun syncFace() {
             tiles.forEach { (face, tile) -> tile.isSelected = options.face == face }
             seconds.setText(if (options.analog) R.string.second_hand_option else R.string.seconds_option)
@@ -322,6 +327,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         }
         switchRow(R.string.power_saving, R.drawable.ic_clock_power, R.id.power_saving, options.powerSaving) {
             options.powerSaving = it
+            syncLandscape()
             syncSeconds()
             refresh()
         }
@@ -332,6 +338,15 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             setLineSpacing(dp(1).toFloat(), 1f)
         })
         divider()
+        landscape = switchRow(R.string.weather_background, R.drawable.ic_clock_landscape,
+            R.id.weather_background, options.showLandscape) {
+            if (options.showLandscape != it) {
+                options.weatherBackground = it
+                refresh()
+            }
+        }
+        syncLandscape()
+        rowDivider()
         seconds = switchRow(R.string.seconds_option, R.drawable.ic_clock_seconds, R.id.show_seconds, options.showSeconds) {
             if (options.showSeconds != it) {
                 options.seconds = it
@@ -344,6 +359,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         rowDivider()
         switchRow(R.string.minimal, R.drawable.ic_clock_minimal, R.id.clock_only, options.minimal) {
             options.minimal = it
+            syncLandscape()
             refresh()
         }
         rowDivider()

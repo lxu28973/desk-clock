@@ -52,6 +52,12 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val horizonInk = softened(horizon)
     private val curve = Path()
     private val scenery by lazy { Horizon() }
+    var hasLandscape = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var powerSaving = false
         set(value) {
             if (field == value) return
@@ -73,6 +79,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private var riseProgress: Float? = null
     private var setProgress: Float? = null
     val isDaylight get() = altitude >= 0f
+    val twilight get() = altitude in -4f..9f
 
     fun update(now: ZonedDateTime, latitude: Double, longitude: Double) {
         val midnight = now.toLocalDate().atStartOfDay(now.zone)
@@ -204,10 +211,10 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         fun y(angle: Float) = mid - amplitude * angle / 90f
 
         prepareChart(left, mid, span, amplitude)
-        if (!powerSaving && span >= 145 * dp) {
+        if (!hasLandscape && !powerSaving && span >= 145 * dp) {
             scenery.draw(canvas, left, mid, span, amplitude + 4 * dp, isDaylight, if (isDaylight) progress else moonX, dp)
         }
-        if (!isDaylight) {
+        if (!hasLandscape && !isDaylight) {
             // The moon is a phase icon, separate from the solar altitude marker.
             moon.draw(canvas, x(moonX), mid - amplitude * .77f, minOf(6.8f * dp, span * .068f))
         }

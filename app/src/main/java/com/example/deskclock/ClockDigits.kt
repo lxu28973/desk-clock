@@ -45,6 +45,7 @@ class ClockDigits(context: Context, attrs: AttributeSet) : TextView(context, att
         paint.style = if (showRim) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL
         paint.strokeWidth = (height * .0035f).coerceAtLeast(1f)
         paint.strokeJoin = Paint.Join.ROUND
+        setShadowLayer(height * .021f, 0f, height * .007f, 0x59000000)
     }
 }
 

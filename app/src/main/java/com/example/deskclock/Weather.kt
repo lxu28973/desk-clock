@@ -115,7 +115,9 @@ internal class Weather(
                 add(model.joinToString(" · "))
             }
         }.joinToString("\n")
-        return ConditionsText(headline, details, icon, apparent, wind, uv)
+        // The sky condition may be older than the nearby station's temperature.
+        return ConditionsText(headline, details, icon, apparent, wind, uv,
+            cached = System.currentTimeMillis() - modelTime !in 0..maxAgeMillis)
     }
 }
 

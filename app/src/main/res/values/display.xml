@@ -8,8 +8,9 @@
     <string name="face_mint">Mint</string>
     <string name="seconds_option">Show seconds</string>
     <string name="second_hand_option">Show second hand</string>
+    <string name="weather_background">Weather background</string>
     <string name="power_saving">Power saving</string>
-    <string name="power_hint">A smaller, dimmer clock moves each minute. Seconds stay hidden. Weather updates about every 15 min. Dialogs use the screen timeout.</string>
+    <string name="power_hint">A smaller, dimmer clock moves each minute. Seconds and scenery stay hidden. Weather updates about every 15 min. Dialogs use the screen timeout.</string>
     <string name="minimal">Clock only</string>
     <string name="night_option">Auto-dim at night</string>
     <string name="from_time">Start\u2002%1$s</string>

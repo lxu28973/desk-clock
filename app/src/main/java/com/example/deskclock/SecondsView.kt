@@ -99,6 +99,9 @@ class SecondsView(context: Context, attrs: AttributeSet) : TextView(context, att
         val center = width * 0.5f
         val radius = center * .88f
         val inset = center - radius
+        ring.style = Paint.Style.FILL
+        ring.color = 0x80000000.toInt()
+        canvas.drawCircle(center, center, radius, ring)
         ring.style = Paint.Style.STROKE
         ring.strokeWidth = (width * 0.008f).coerceAtLeast(1f)
         ring.color = track

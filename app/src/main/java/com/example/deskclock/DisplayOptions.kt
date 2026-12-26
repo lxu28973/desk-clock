@@ -37,6 +37,10 @@ internal class DisplayOptions(private val prefs: SharedPreferences) {
             prefs.edit().putString("face", value.key).putBoolean("analog", value.analog).apply()
         }
     val analog get() = face.analog
+    var weatherBackground = prefs.getBoolean("weatherBackground", true)
+        set(value) { field = value; prefs.edit().putBoolean("weatherBackground", value).apply() }
+    val showLandscape get() = weatherBackground && !powerSaving && !minimal
+
     var seconds = prefs.getBoolean("seconds", true)
         set(value) { field = value; prefs.edit().putBoolean("seconds", value).apply() }
     var powerSaving = prefs.getBoolean("powerSaving", false)

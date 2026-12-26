@@ -1,14 +1,26 @@
 # 桌面时钟（Desk Clock）
 
-为三星 Galaxy Note 9 设计的全屏桌钟，适用于 Android 8.0 及以上版本。六款表盘都以黑色为底，跟随手机方向、语言和 12/24 小时制。
+为三星 Galaxy Note 9 设计的全屏桌钟，适用于 Android 8.0 及以上版本。六款表盘都能搭配随天气变化的山湖或纯黑背景，跟随手机方向、语言和 12/24 小时制。
 
-[下载最新版](https://github.com/lxu28973/desk-clock/releases/latest/download/desk-clock.apk) · [竖屏](docs/portrait.png) · [夜景](docs/night.png) · [表盘设置](docs/settings.png) · [省电保护](docs/power.png)
+[下载最新版](https://github.com/lxu28973/desk-clock/releases/latest/download/desk-clock.apk) · [竖屏](docs/portrait.png) · [星夜](docs/night.png) · [纯黑](docs/black.png) · [表盘设置](docs/settings.png) · [省电保护](docs/power.png)
 
 | 数字 | 翻页 | 琥珀 |
 | :---: | :---: | :---: |
 | [![暖白大字和金色圆形秒盘](docs/landscape.png)](docs/landscape.png) | [![炭黑翻页面板和细中缝](docs/flip.png)](docs/flip.png) | [![琥珀色圆角灯段和秒数刻度](docs/amber.png)](docs/amber.png) |
 | **指针** | **星月** | **松石** |
 | [![暖金刻度和细长指针](docs/analog.png)](docs/analog.png) | [![深蓝表盘和银蓝数字](docs/star.png)](docs/star.png) | [![松石色刻度和珊瑚色秒针](docs/mint.png)](docs/mint.png) |
+
+## 天气背景
+
+轻点日期或长按时间，进入「表盘设置」即可开关「天气背景」。默认开启，关掉后使用纯黑背景。开启「省电保护」或「只显示时间」时，桌钟会暂时收起背景，退出后恢复你的选择。
+
+桌钟根据底栏的天气和观测地点的 solar elevation（太阳高度角）选择景色。晴天和多云的清晨、傍晚会出现霞光，入夜后能看见星空。阴天、雾、雨、雪和雷暴分别有白天和夜间的画面。横屏与竖屏分别构图，湖光、薄雾、雨丝和飘雪会随时间变化。关闭系统动画后，山湖静止，天气变化时仍会换景。
+
+| 雨 | 雪 | 星夜 |
+| :---: | :---: | :---: |
+| [![雨丝和涟漪](docs/rain.png)](docs/rain.png) | [![雪山和飘雪](docs/snow.png)](docs/snow.png) | [![银河和月亮](docs/night.png)](docs/night.png) |
+
+图片使用示例天气数据。山湖画面随应用安装，不额外请求定位或下载图片。未设置地点、天气现象未知、更新失败或数据超过 30 分钟时，桌钟使用纯黑背景，取得有效天气后自动恢复。
 
 ## 选择表盘
 
@@ -23,7 +35,7 @@
 | 想做什么 | 操作 |
 | --- | --- |
 | 只看时间 | 开启「只显示时间」。长按时间可以再次打开设置。 |
-| 隐藏秒数或秒针 | 关闭「显示秒数」或「显示秒针」，时钟改为每分钟刷新。 |
+| 隐藏秒数或秒针 | 关闭「显示秒数」或「显示秒针」，时间改为每分钟更新，背景仍可播放动画。 |
 | 长时间常亮 | 手动开启「省电保护」。表盘会调暗、缩小并扩大每分钟的移动范围，暂时隐藏秒数或秒针。关闭后恢复原来的显示设置。 |
 | 临时调暗 | 轻点时间，再点一下恢复。开启「省电保护」时也可以继续调暗。 |
 | 晚上自动调暗 | 开启「定时调暗」，点开始和结束时间修改时段。默认从 22:00 到次日 07:00。手动切换明暗会持续到下一个定时点。 |
@@ -40,7 +52,7 @@
 
 轻点顶部太阳轨迹，可查看下一次日出或日落倒计时、白昼时长、solar noon（太阳正午）和月亮升落时间。这些数据根据观测地点在手机上计算，按手机时区显示，断网也能查看。
 
-轨迹上的圆点每分钟移动一次，金色线段表示今天已经过的白昼。山景会随昼夜变化，白天的湖面倒影跟随太阳标记移动。空间不足或开启「省电保护」时，山景和倒影会隐藏，仍可查看太阳轨迹和日出日落时间。夜空中的月亮显示 moon phase，按南北半球调整亮面方向，图标位置不代表月亮在天空中的方位。
+轨迹上的圆点每分钟移动一次，金色线段表示今天已经过的白昼。纯黑背景下，太阳轨迹旁的小幅山景随昼夜变化，白天的湖面倒影跟随太阳标记移动。显示全屏山湖、空间不足或开启「省电保护」时，小幅山景会隐藏。星空中的月亮显示 moon phase，使用「星月」表盘时可在表盘小窗查看。背景里的日月位置仅作装饰。
 
 ## 查看天气
 
@@ -92,3 +104,21 @@ Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/
 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
 
 数字表盘的数字和冒号取自 [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope)，选用了等宽数字，并调整了字形的粗细和行高。应用内附有 [SIL Open Font License 1.1](app/src/main/assets/Manrope-OFL.txt) 和版权声明。
+
+## 术语表
+
+| English | 中文 | 一句话定义 |
+| --- | --- | --- |
+| solar elevation | 太阳高度角 | 从观测地点看，太阳与地平面之间的角度，用于区分白天、晨昏和夜间。 |
+| moon phase | 月相 | 从地球看见的月亮亮面形状。 |
+| solar noon | 太阳正午 | 当天太阳在观测地点升到最高处的时刻。 |
+| approximate location | 大致位置 | Android 提供的低精度位置信息。 |
+| Global Positioning System (GPS) | 全球定位系统 | 利用卫星信号确定位置的系统。 |
+| precise location | 精确位置 | Android 允许应用获取的较高精度位置信息。 |
+| Ultraviolet (UV) | 紫外线 | 桌钟用指数表示太阳紫外线的强弱。 |
+| Air Quality Index (AQI) | 空气质量指数 | 按相应国家或地区标准计算的空气污染程度指标。 |
+| probability of precipitation | 降水概率 | 指定时段内发生降水的可能性。 |
+| apparent_temperature | 体感温度 | Open-Meteo 根据天气条件估算的人体感受温度。 |
+| Android Package (APK) | 安卓安装包 | 可以直接在 Android 设备上安装的应用文件。 |
+| Java Development Kit (JDK) | Java 开发工具包 | 本项目用于运行构建工具和编译 Java 代码的开发工具。 |
+| Software Development Kit (SDK) | 软件开发工具包 | 本项目用来编译和打包 Android 应用的一组工具和平台文件。 |

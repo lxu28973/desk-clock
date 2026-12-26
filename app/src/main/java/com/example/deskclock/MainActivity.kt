@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     private val airQuality by lazy { AirQuality(this) { updateSky(ZonedDateTime.now()) } }
     private val weather by lazy { Weather(this) { updateSky(ZonedDateTime.now()) } }
     private lateinit var skyMap: SkyView
+    private var lake: WeatherLandscape? = null
+    private var resumed = false
     private var skyLocation: Pair<Double, Double>? = null
     private lateinit var sky: TextView
     private var locationDialog: AlertDialog? = null
@@ -199,6 +201,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         setConditionsActive(!options.minimal)
         // 部分系统的设置页只会暂停桌钟，返回时不会再次触发 onStart。
         startLocationFix()
@@ -226,6 +229,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        resumed = false
+        lake?.animate(false)
         setConditionsActive(false)
         super.onPause()
         handler.removeCallbacks(ticker)
@@ -235,6 +240,7 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+        lake?.animate(resumed && hasFocus)
     }
 
     private fun buildFormatters() {
@@ -306,6 +312,7 @@ class MainActivity : Activity() {
         val onlyTime = options.minimal && locating == null
         sky.visibility = if (onlyTime) View.GONE else View.VISIBLE
         skyMap.visibility = if (!onlyTime && lat != null && lon != null) View.VISIBLE else View.GONE
+        if (onlyTime || locating != null || lat == null || lon == null) clearLandscape()
         if (onlyTime) {
             skyLocation = null
             return
@@ -322,15 +329,38 @@ class MainActivity : Activity() {
         }
         skyLocation = lat to lon
         skyMap.update(now, lat, lon)
-        showWeather(lat, lon)
+        showWeather(lat, lon, now)
     }
 
-    private fun showWeather(lat: Double, lon: Double) {
+    private fun clearLandscape() {
+        lake?.animate(false)
+        lake = null
+        root.background = null
+        skyMap.hasLandscape = false
+        customDigits.hasLandscape = false
+    }
+
+    private fun showWeather(lat: Double, lon: Double, now: ZonedDateTime = localMinute) {
         val forecast = weather.current(lat, lon)
         val air = airQuality.current(lat, lon)
         currentDetails?.let { renderDetails(it, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         sky.showConditions(forecast, air, skyMap.isDaylight, landscape)
+        val icon = forecast.icon
+        if (!options.showLandscape || forecast.cached || icon == null) {
+            clearLandscape()
+            return
+        }
+        val picture = WeatherLandscape.pictureFor(icon, skyMap.isDaylight, skyMap.twilight)
+        if (lake?.picture != picture) {
+            lake?.animate(false)
+            lake = WeatherLandscape(resources, picture, icon, !skyMap.isDaylight)
+            root.background = lake
+            skyMap.hasLandscape = true
+            customDigits.hasLandscape = true
+        }
+        lake?.updateMoon(now, lat, options.face == ClockFace.STAR)
+        lake?.animate(resumed && hasWindowFocus())
     }
 
     private fun renderDetails(label: TextView, forecast: ConditionsText, air: ConditionsText) {
@@ -603,6 +633,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        clearLandscape()
         sheet?.dismiss()
         dismissLocationDialog()
         airQuality.close()
