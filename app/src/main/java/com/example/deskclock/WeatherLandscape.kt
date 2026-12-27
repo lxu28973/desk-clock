@@ -67,6 +67,8 @@ internal class WeatherLandscape @JvmOverloads constructor(
         invalidateSelf()
     }
 
+    fun coverImage() = lake.cover(sky.sample(epoch))
+
     /** A still frame at any instant, independent of the system's animation speed. */
     fun seek(now: ZonedDateTime, elapsed: Float) {
         epoch = now.toInstant().toEpochMilli()

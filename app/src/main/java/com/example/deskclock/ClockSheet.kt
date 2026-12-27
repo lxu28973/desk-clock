@@ -56,8 +56,10 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         addView(view, MATCH_PARENT, WRAP_CONTENT)
     }
 
+    private val header = LinearLayout(context)
+    private val compactSettings = wide && titleId == R.string.appearance
     private val body = LinearLayout(context).apply {
-        setPadding(dp(20), 0, dp(20), dp(16))
+        setPadding(dp(20), 0, dp(20), dp(if (compactSettings) 10 else 16))
         addView(scroll(first).apply { id = R.id.sheet_scroll }, LayoutParams(0, WRAP_CONTENT, 1f))
         if (wide) {
             addView(View(context).apply { setBackgroundColor(rule) },
@@ -88,9 +90,10 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         setCanceledOnTouchOutside(true)
-        val header = LinearLayout(context).apply {
+        header.apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(5), dp(8), dp(5))
+            val inset = if (compactSettings) 0 else dp(5)
+            setPadding(dp(20), inset, dp(8), inset)
             val symbol = when (titleId) {
                 R.string.appearance -> R.drawable.ic_tune
                 R.string.scenery -> R.drawable.ic_clock_landscape
@@ -146,7 +149,31 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     fun caption(res: Int) = add(label(context.getString(res), 14f, gold))
 
     fun placeButton(onClick: () -> Unit) {
-        column = if (wide && titleId == R.string.appearance) second else first
+        if (titleId == R.string.appearance) {
+            val title = context.getString(R.string.place_option)
+            val heading = header.getChildAt(0) as TextView
+            val titleWidth = heading.paint.measureText(heading.text.toString()) + heading.compoundPaddingStart
+            val location = label(title, 13f, gold)
+            // Reserve the header padding, close action, a gap and the location icon with its insets.
+            val withText = titleWidth + location.paint.measureText(title) + dp(28 + 48 + 8 + 45) <= width
+            val action = if (withText) location.apply {
+                gravity = Gravity.CENTER
+                compoundDrawablePadding = dp(5)
+                setPaddingRelative(dp(10), 0, dp(10), 0)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(icon(R.drawable.ic_clock_pin), null, null, null)
+            } else ImageButton(context).apply {
+                tooltipText = title
+                setImageResource(R.drawable.ic_clock_pin)
+            }
+            action.id = R.id.change_place
+            action.contentDescription = title
+            action.background = InsetDrawable(ripple(panel(0x12f2c783, 16, 0x30f2c783)),
+                if (withText) 0 else dp(8), dp(8), if (withText) 0 else dp(8), dp(8))
+            action.setOnClickListener { dismiss(); onClick() }
+            header.addView(action, 1, LayoutParams(if (withText) WRAP_CONTENT else dp(48), dp(48)))
+            return
+        }
+        column = first
         add(label(context.getString(R.string.place_option), 15f, gold).apply {
             id = R.id.change_place
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -252,7 +279,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(5), dp(6), dp(5), dp(5))
-                addView(preview, LayoutParams(MATCH_PARENT, dp(if (wide) 39 else 47)))
+                addView(preview, LayoutParams(MATCH_PARENT, dp(if (wide) 37 else 44)))
                 addView(caption, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
             }, MATCH_PARENT, WRAP_CONTENT)
             addView(badge, FrameLayout.LayoutParams(dp(12), dp(12), Gravity.TOP or Gravity.END).apply {
@@ -268,12 +295,12 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     }
 
     /** A lightweight panorama, with the selected mode identified even when the sky is hidden. */
-    private fun sceneBanner(openEditor: () -> Unit): TextView {
+    private fun sceneBanner(image: Int, openEditor: () -> Unit): TextView {
         val title = label("", 15f).apply {
             id = R.id.scenery_button
             gravity = Gravity.CENTER_VERTICAL
             setPaddingRelative(dp(15), dp(8), dp(14), dp(8))
-            minHeight = dp(57)
+            minHeight = dp(54)
             compoundDrawablePadding = dp(6)
             setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, icon(R.drawable.ic_clock_next, ivory), null)
             background = ripple(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -288,15 +315,15 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                setImageBitmap(BitmapFactory.decodeResource(landscapeResources(context), R.drawable.lake_dusk, opts))
-            }, MATCH_PARENT, dp(if (wide) 64 else 78))
+                setImageBitmap(BitmapFactory.decodeResource(landscapeResources(context), image, opts))
+            }, MATCH_PARENT, dp(if (wide) 54 else 78))
             addView(title, MATCH_PARENT, MATCH_PARENT)
         }
-        add(banner, 3)
+        add(banner, if (wide) 0 else 3)
         return title
     }
 
-    fun controls(options: DisplayOptions, latitude: Double, openEditor: () -> Unit, refresh: () -> Unit) {
+    fun controls(options: DisplayOptions, latitude: Double, image: Int, openEditor: () -> Unit, refresh: () -> Unit) {
         val dial = label("36", 7f, gold).apply {
             background = panel(0, 9, gold)
             gravity = Gravity.CENTER
@@ -409,7 +436,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 refresh()
             }
         }
-        sceneTitle = sceneBanner(openEditor)
+        sceneTitle = sceneBanner(image, openEditor)
         syncLandscape()
         seconds = switchRow(R.string.seconds_option, R.drawable.ic_clock_seconds, R.id.show_seconds, options.showSeconds) {
             if (options.showSeconds != it) {

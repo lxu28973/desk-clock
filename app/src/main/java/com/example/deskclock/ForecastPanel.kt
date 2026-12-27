@@ -10,6 +10,7 @@ import android.widget.TextView
 import java.time.ZonedDateTime
 import java.util.Date
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import kotlin.math.roundToInt
 
 /** A detail-only forecast. No work starts until the weather panel is visible. */
@@ -24,7 +25,9 @@ internal class ForecastPanel @JvmOverloads constructor(
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val nextHour = Runnable { refresh() }
-    private var loading = false
+    private var pending: Future<*>? = null
+    private var generation = 0
+    private var visible = false
     private var closed = false
     private val status = TextView(context).apply {
         gravity = Gravity.CENTER
@@ -37,35 +40,38 @@ internal class ForecastPanel @JvmOverloads constructor(
         orientation = VERTICAL
     }
 
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && isAttachedToWindow) refresh()
-        else main.removeCallbacks(nextHour)
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (visible == isVisible) return
+        visible = isVisible
+        if (visible) refresh() else cancelUpdates()
     }
 
-    private fun refresh() {
-        if (closed || loading || windowVisibility != VISIBLE) return
+    /** Re-localize cached hours and realign the next tick after a clock or time zone change. */
+    fun refresh() {
+        if (closed || !visible) return
         val time = now ?: ZonedDateTime.now()
         val cached = source.cached(time)
-        loading = cached?.fresh(time) != true
-        render(cached)
-        if (!loading) return
-        worker.execute {
-            val hourly = source.fetch()
-            main.post {
-                if (closed) return@post
-                loading = false
-                val received = now ?: ZonedDateTime.now()
-                val fresh = source.accept(hourly, received)
-                if (windowVisibility == VISIBLE) render(fresh ?: source.cached(received))
+        if (pending == null && cached?.fresh(time) != true) {
+            val version = generation
+            pending = worker.submit {
+                val hourly = source.fetch()
+                main.post {
+                    if (version != generation) return@post
+                    pending = null
+                    val received = now ?: ZonedDateTime.now()
+                    val fresh = source.accept(hourly, received)
+                    render(fresh ?: source.cached(received), received)
+                }
             }
         }
+        render(cached, time)
     }
 
-    private fun render(report: ForecastSource.Report?) {
+    private fun render(report: ForecastSource.Report?, time: ZonedDateTime) {
         removeAllViews()
         if (report != null) addView(ForecastChart(context, report.hours), LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        val time = now ?: ZonedDateTime.now()
+        val loading = pending != null
         val message = when {
             loading -> context.getString(R.string.forecast_loading)
             report == null -> context.getString(R.string.forecast_retry)
@@ -81,14 +87,23 @@ internal class ForecastPanel @JvmOverloads constructor(
             addView(status, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
         main.removeCallbacks(nextHour)
-        if (now == null && report != null) {
+        // An empty panel should recover at the next hour even if its first request failed.
+        if (now == null && !loading) {
             main.postDelayed(nextHour, 3_600_000 - time.toInstant().toEpochMilli() % 3_600_000)
         }
     }
 
-    fun close() {
-        closed = true
+    private fun cancelUpdates() {
         main.removeCallbacks(nextHour)
+        generation++
+        pending?.cancel(true)
+        pending = null
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        cancelUpdates()
         worker.shutdownNow()
     }
 

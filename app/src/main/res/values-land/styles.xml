@@ -1,0 +1,10 @@
+<resources>
+    <style name="ClockStack">
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="ClockSeparator" parent="ClockDigits">
+        <item name="android:visibility">visible</item>
+    </style>
+</resources>

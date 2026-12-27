@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private lateinit var content: View
     private lateinit var hours: ClockDigits
     private lateinit var minutes: ClockDigits
+    private lateinit var colon: ClockColon
     private lateinit var seconds: SecondsView
     private lateinit var date: TextView
     private lateinit var weekday: TextView
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
     private var studio: SceneStudio? = null
     private var sheetId = 0
     private var currentDetails: TextView? = null
+    private var forecastPanel: ForecastPanel? = null
     private var dimmed: Boolean? = null
 
     private val airQuality by lazy { AirQuality(this) { updateSky(ZonedDateTime.now()) } }
@@ -109,6 +111,7 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             buildFormatters()
             restartTicker()
+            forecastPanel?.refresh()
         }
     }
 
@@ -126,6 +129,7 @@ class MainActivity : Activity() {
         content = findViewById(R.id.content)
         hours = findViewById(R.id.hours)
         minutes = findViewById(R.id.minutes)
+        colon = findViewById(R.id.colon)
         seconds = findViewById(R.id.seconds)
         date = findViewById(R.id.date)
         weekday = findViewById(R.id.weekday)
@@ -405,7 +409,9 @@ class MainActivity : Activity() {
         currentDetails?.let { renderDetails(it, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         sky.showConditions(forecast, air, skyMap.isDaylight, landscape)
-        val icon = options.scenery ?: forecast.icon?.takeIf { forecast.skyCurrent }
+        val observed = forecast.icon?.takeIf { forecast.skyCurrent }
+        studio?.updateObserved(observed)
+        val icon = options.scenery ?: observed
         if (!options.showLandscape || icon == null) {
             clearLandscape()
             return
@@ -465,13 +471,13 @@ class MainActivity : Activity() {
 
     private fun showConditions() {
         val (lat, lon) = skyLocation ?: return
-        var forecast: ForecastPanel? = null
         openSheet(R.string.conditions_details, {
-            forecast?.close()
+            forecastPanel?.close()
+            forecastPanel = null
             currentDetails = null
         }) {
             val panel = ForecastPanel(context, lat, lon)
-            forecast = panel
+            forecastPanel = panel
             add(panel)
             divider()
             caption(R.string.weather_sources)
@@ -503,7 +509,7 @@ class MainActivity : Activity() {
         if (locating != null) finishLocation()
         openSheet(R.string.appearance) {
             val latitude = getPreferences(MODE_PRIVATE).getString("latitude", null)?.toDoubleOrNull()
-            controls(options, latitude ?: 0.0, { openStudio() }) {
+            controls(options, latitude ?: 0.0, lake?.coverImage() ?: R.drawable.lake_dusk, { openStudio() }) {
                 setConditionsActive(!options.minimal)
                 applyAppearance()
                 restartTicker()
@@ -537,9 +543,7 @@ class MainActivity : Activity() {
         if (options.face == ClockFace.DIGITAL || split) {
             hours.configure(options.face, options.powerSaving)
             minutes.configure(options.face, options.powerSaving)
-            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                findViewById<ClockColon>(R.id.colon).configure(options.face)
-            }
+            colon.configure(options.face)
         }
         skyMap.powerSaving = options.powerSaving
         weather.powerSaving = options.powerSaving
@@ -750,7 +754,7 @@ class MainActivity : Activity() {
         val availH = content.height.toFloat() - (if (options.minimal) 18 else 4) * resources.displayMetrics.density
         if (availW <= 0 || availH <= 0) return
 
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val landscape = colon.visibility == View.VISIBLE
         val showDial = options.showSeconds && !options.analog
         val dialRatio = if (!showDial) 0f else if (landscape) 0.48f else 0.37f
         val probe = 100f
@@ -768,7 +772,6 @@ class MainActivity : Activity() {
         if (showDial) seconds.fit(size * dialRatio, use24h)
         if (landscape) {
             // Align the separator and the seconds dial with the visible numeral height.
-            val colon = findViewById<TextView>(R.id.colon)
             colon.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             val bounds = Rect()
             hours.paint.getTextBounds(pair, 0, pair.length, bounds)

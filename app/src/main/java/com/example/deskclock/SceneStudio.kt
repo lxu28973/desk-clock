@@ -25,8 +25,10 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.RadioButton
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.text.NumberFormat
 import java.util.Date
 import kotlin.math.roundToInt
 
@@ -48,7 +50,7 @@ internal val WeatherIcon.labelRes get() = when (this) {
 /** A local draft. Only Apply writes preferences, and no preview time is ever sent to the clock. */
 internal class SceneStudio(
     activity: Activity, options: DisplayOptions, place: Pair<Double, Double>?,
-    private val observed: WeatherIcon?, saved: Bundle?,
+    private var observed: WeatherIcon?, saved: Bundle?,
     onApply: (WeatherIcon?, Int) -> Unit, onLocation: () -> Unit
 ) {
     val panel = ClockSheet(activity, R.string.scenery)
@@ -58,6 +60,7 @@ internal class SceneStudio(
     private val gold = context.getColor(R.color.accent)
     private val ivory = context.getColor(R.color.time)
     private val muted = context.getColor(R.color.secondary)
+    private val demo = place == null
     private val zone = if (place == null) ZoneId.of("Asia/Shanghai") else ZoneId.systemDefault()
     private val now = ZonedDateTime.now(zone)
     private var start = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
@@ -70,6 +73,9 @@ internal class SceneStudio(
     private val longitude = place?.second ?: 121.47
     private val art = WeatherLandscape(landscapeResources(context), icon, now, latitude, longitude, preview = true)
     private val time = label(26f, ivory).apply {
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(13, 26, 1, TypedValue.COMPLEX_UNIT_SP)
         typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         setShadowLayer(dp(4).toFloat(), 0f, 1f, 0xff000000.toInt())
     }
@@ -78,17 +84,25 @@ internal class SceneStudio(
     private var resumeAt = 0L
     private var instant = (saved?.getLong("time") ?: now.toInstant().toEpochMilli()).coerceIn(start, end - 1)
     private val timeline = slider(R.id.scenery_timeline, R.string.scene_preview,
-        ((end - start) / 60_000L).toInt() - 1, ((instant - start) / 60_000L).toInt()) {
+        ((end - start) / 60_000L).toInt() - 1, ((instant - start) / 60_000L).toInt()) { _, minute ->
         stop()
-        instant = start + it * 60_000L
+        instant = start + minute * 60_000L
         showTime()
     }
-    private val play = button(R.id.scenery_play, R.string.scene_play) {
+    private val sunrise = shortcut(R.id.scenery_sunrise, R.string.sunrise, R.drawable.ic_scene_sunrise) {
+        jump(scale.sunrise)
+    }
+    private val sunset = shortcut(R.id.scenery_sunset, R.string.sunset, R.drawable.ic_scene_sunset) {
+        jump(scale.sunset)
+    }
+    private lateinit var scale: DayScale
+    private val play = shortcut(R.id.scenery_play, R.string.scene_play, R.drawable.ic_scene_play) {
         if (playing) stop() else {
             if (instant >= end - 60_000L) instant = start
             resumeAt = SystemClock.uptimeMillis() - (instant - start) * PLAY_MS / (end - start)
             playing = true
             it.setText(R.string.scene_pause)
+            it.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.ic_scene_pause, 0, 0)
         }
     }
     private val tiles = mutableMapOf<WeatherIcon?, View>()
@@ -116,18 +130,35 @@ internal class SceneStudio(
             setOnClickListener { clicked(this) }
         }
 
-    private fun slider(viewId: Int, title: Int, limit: Int, initial: Int, moved: (Int) -> Unit) =
+    private fun shortcut(viewId: Int, title: Int, iconId: Int, clicked: (TextView) -> Unit) =
+        button(viewId, title, clicked = clicked).apply {
+            setCompoundDrawablesWithIntrinsicBounds(0, iconId, 0, 0)
+            compoundDrawablePadding = dp(2)
+            maxLines = 1
+            setPadding(dp(2), dp(5), dp(2), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+
+    private fun jump(target: Long?) {
+        if (target == null) return
+        stop()
+        instant = target
+        showTime()
+    }
+
+    private fun slider(viewId: Int, title: Int, limit: Int, initial: Int, minimum: Int = 0, moved: (SeekBar, Int) -> Unit) =
         SeekBar(context).apply {
             id = viewId
             contentDescription = context.getString(title)
             max = limit
+            min = minimum
             progress = initial
             thumbTintList = ColorStateList.valueOf(gold)
             progressTintList = ColorStateList.valueOf(gold)
             progressBackgroundTintList = ColorStateList.valueOf(0xff4b4a48.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    if (fromUser) moved(progress)
+                    if (fromUser) moved(bar, progress)
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {
                     if (viewId == R.id.scenery_timeline) stop()
@@ -177,19 +208,34 @@ internal class SceneStudio(
             background = surface(0xff080c14.toInt(), 18)
             clipToOutline = true
             addView(View(context).apply { background = art }, MATCH_PARENT, MATCH_PARENT)
-            addView(time, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START).apply { marginStart = dp(14); bottomMargin = dp(7) })
-            addView(label(12f, gold).apply { setText(R.string.scene_preview_label) },
-                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
-                    marginEnd = dp(14); bottomMargin = dp(14)
-                })
+            // Keep the preview time and caption in separate columns even with large 12-hour labels.
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPaddingRelative(dp(13), dp(7), dp(13), 0)
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0, 0x9904070b.toInt()))
+                addView(time, LayoutParams(0, MATCH_PARENT, 2f))
+                addView(label(12f, gold).apply {
+                    id = R.id.scenery_label
+                    setText(R.string.scene_preview_label)
+                    maxLines = 1
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                    setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+                }, LayoutParams(0, MATCH_PARENT, 1f))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, dp(52), Gravity.BOTTOM))
         }
         panel.add(preview)
         styleTimeline()
         panel.add(timeline, height = dp(48))
         panel.add(LinearLayout(context).apply {
-            addView(play, LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(button(R.id.scenery_now, R.string.scene_now) {
+            isBaselineAligned = false
+            fun item(view: View) {
+                addView(view, LayoutParams(0, dp(48), 1f).apply { if (childCount > 0) marginStart = dp(6) })
+            }
+            item(play)
+            item(sunrise)
+            item(sunset)
+            item(shortcut(R.id.scenery_now, R.string.scene_now, R.drawable.ic_scene_now) {
                 stop()
                 instant = System.currentTimeMillis()
                 if (instant !in start until end) {
@@ -200,7 +246,7 @@ internal class SceneStudio(
                     styleTimeline()
                 }
                 showTime()
-            }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+            })
         })
         if (panel.wide) panel.add(hint, 7)
         panel.divider()
@@ -218,39 +264,48 @@ internal class SceneStudio(
                 line.addView(tile, LayoutParams(0, dp(tileHeight), 1f).apply { if (col > 0) marginStart = dp(6) })
                 tile.setOnClickListener {
                     selection = mode
-                    selectTile(place == null)
+                    selectTile()
                 }
             }
             panel.add(line, if (row == 0) 0 else 6)
         }
         if (!panel.wide) panel.add(hint, 9)
         val percent = label(14f, gold)
-        fun brightness(value: Int) {
+        val formatter = NumberFormat.getPercentInstance()
+        val brightness = slider(R.id.backdrop_intensity, R.string.scene_dim, 100, art.brightness, 25) { bar, value ->
             art.brightness = value
-            percent.text = java.text.NumberFormat.getPercentInstance().format(value / 100.0)
+            percent.text = formatter.format(value / 100.0)
+            ViewCompat.setStateDescription(bar, percent.text)
         }
-        brightness(art.brightness)
+        percent.text = formatter.format(art.brightness / 100.0)
+        ViewCompat.setStateDescription(brightness, percent.text)
         panel.add(LinearLayout(context).apply {
             addView(label(14f, ivory).apply { setText(R.string.scene_dim); gravity = Gravity.START },
                 LayoutParams(0, WRAP_CONTENT, 1f))
             addView(percent)
         }, 9)
-        panel.add(slider(R.id.backdrop_intensity, R.string.scene_dim, 75, art.brightness - 25) {
-            brightness(25 + it)
-        }, height = dp(48))
+        panel.add(brightness, height = dp(48))
         panel.add(button(R.id.scenery_done, if (place == null) R.string.scene_place else R.string.scene_apply, true) {
             panel.dismiss()
             if (place == null) onLocation() else onApply(selection, art.brightness)
         })
         play.isEnabled = ValueAnimator.areAnimatorsEnabled()
-        selectTile(place == null)
+        selectTile()
         showTime()
     }
 
     private fun styleTimeline() {
         timeline.progressTintList = null
         timeline.progressBackgroundTintList = null
-        timeline.progressDrawable = DayScale(density, start, end, latitude, longitude)
+        scale = DayScale(density, start, end, latitude, longitude)
+        timeline.progressDrawable = scale
+        fun event(view: TextView, epoch: Long?) {
+            view.isEnabled = epoch != null
+            view.alpha = if (view.isEnabled) 1f else .42f
+            view.contentDescription = if (epoch != null) "${view.text}  ${format.format(Date(epoch))}" else view.text
+        }
+        event(sunrise, scale.sunrise)
+        event(sunset, scale.sunset)
         timeline.splitTrack = false
         timeline.thumb = surface(ivory, 10, gold).apply { setSize(dp(18), dp(18)) }
         timeline.thumbOffset = dp(9)
@@ -294,7 +349,13 @@ internal class SceneStudio(
         }
     }
 
-    private fun selectTile(demo: Boolean) {
+    fun updateObserved(value: WeatherIcon?) {
+        if (observed == value) return
+        observed = value
+        if (selection == null) updateScene()
+    }
+
+    private fun selectTile() {
         tiles.forEach { (mode, view) ->
             val active = selection == mode
             view.isSelected = active
@@ -302,6 +363,10 @@ internal class SceneStudio(
                 surface(if (active) 0xff362b20.toInt() else 0xff101114.toInt(),
                     13, if (active) gold else 0x17ffffff), null)
         }
+        updateScene()
+    }
+
+    private fun updateScene() {
         hint.setText(when {
             demo -> R.string.scene_demo
             selection != null -> R.string.scene_hint_manual
@@ -312,15 +377,18 @@ internal class SceneStudio(
     }
 
     private fun stop() {
+        if (!playing) return
         playing = false
         play.setText(R.string.scene_play)
+        play.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.ic_scene_play, 0, 0)
     }
 
     private fun showTime() {
         timeline.progress = ((instant - start) / 60_000L).toInt()
         time.text = format.format(Date(instant))
         timeline.contentDescription = context.getString(R.string.scene_at, time.text)
-        if (!playing) art.previewTime(icon, instant, SystemClock.uptimeMillis(), false)
+        if (!playing) art.previewTime(icon, instant, SystemClock.uptimeMillis(),
+            preview.hasWindowFocus() && ValueAnimator.areAnimatorsEnabled())
     }
 
     fun saveState() = Bundle().apply {

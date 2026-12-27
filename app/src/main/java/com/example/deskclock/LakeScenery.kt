@@ -6,12 +6,15 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.util.LruCache
 import kotlin.math.roundToInt
 
 /** Crossfade the terrain and weather effects on the same timeline, even if a report changes
- * again mid-fade. Only the pictures contributing to this frame remain resident. */
+ * again mid-fade. The clock keeps only active layers. The editor also reuses small
+ * day, dusk and night pictures as the user scrubs back and forth across twilight. */
 internal class LakeScenery @JvmOverloads constructor(private val resources: Resources, initial: WeatherIcon, preview: Boolean = false) {
     private val decodeOptions = BitmapFactory.Options().apply { inSampleSize = if (preview) 2 else 1 }
+    private val recent = if (preview) LruCache<Int, Bitmap>(3) else null
     private val fadeMillis = if (preview) 650f else 8_000f
     private class Plate(val id: Int) {
         var bitmap: Bitmap? = null
@@ -80,7 +83,7 @@ internal class LakeScenery @JvmOverloads constructor(private val resources: Reso
     }
     val wet get() = get(WeatherIcon.RAIN) + get(WeatherIcon.STORM) + get(WeatherIcon.SNOW)
 
-    fun draw(canvas: Canvas, viewport: RectF, sky: SkyFrame) {
+    private fun weigh(sky: SkyFrame) {
         twilight.weight = 0f
         for (scene in scenes) {
             val open = scene.icon == WeatherIcon.CLEAR || scene.icon == WeatherIcon.PARTLY_CLOUDY
@@ -88,7 +91,15 @@ internal class LakeScenery @JvmOverloads constructor(private val resources: Reso
             scene.darkness.weight = scene.weight * if (open) sky.night else 1f - sky.daylight
             if (open) twilight.weight += scene.weight * sky.dusk
         }
+    }
 
+    fun cover(sky: SkyFrame): Int {
+        weigh(sky)
+        return plates.maxBy { it.weight }.id
+    }
+
+    fun draw(canvas: Canvas, viewport: RectF, sky: SkyFrame) {
+        weigh(sky)
         // Source-over needs the new contribution relative to everything drawn so far.
         var sum = 0f
         for (plate in plates) {
@@ -97,7 +108,8 @@ internal class LakeScenery @JvmOverloads constructor(private val resources: Reso
                 plate.bitmap = null
                 continue
             }
-            val bitmap = plate.bitmap ?: BitmapFactory.decodeResource(resources, plate.id, decodeOptions)
+            val bitmap = plate.bitmap ?: (recent?.get(plate.id)
+                ?: BitmapFactory.decodeResource(resources, plate.id, decodeOptions)?.also { recent?.put(plate.id, it) })
                 ?.also { plate.bitmap = it } ?: continue
             sum += weight
             brush.alpha = (255f * weight / sum).roundToInt()

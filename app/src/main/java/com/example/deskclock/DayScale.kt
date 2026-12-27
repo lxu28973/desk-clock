@@ -10,13 +10,19 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.ColorUtils
 import org.shredzone.commons.suncalc.SunPosition
+import org.shredzone.commons.suncalc.SunTimes
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 
 /** A miniature daylight map. Equal intervals represent elapsed time, even on 23- and 25-hour days. */
 internal class DayScale(
-    private val density: Float, start: Long, end: Long, latitude: Double, longitude: Double
+    private val density: Float, private val start: Long, private val end: Long, latitude: Double, longitude: Double
 ) : Drawable() {
+    private val sun = SunTimes.compute().on(Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC))
+        .at(latitude, longitude).limit(Duration.ofMillis(end - start)).execute()
+    val sunrise = sun.rise?.toInstant()?.toEpochMilli()?.takeIf { it in start until end }
+    val sunset = sun.set?.toInstant()?.toEpochMilli()?.takeIf { it in start until end }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ticks = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val colors = IntArray(49) { step ->
@@ -43,6 +49,16 @@ internal class DayScale(
             ticks.color = if (i % 6 == 0) 0xffaa9c84.toInt() else 0xff575657.toInt()
             canvas.drawLine(x, y + density * 6, x, y + density * (if (i % 6 == 0) 11 else 8), ticks)
         }
+        sunrise?.let { mark(canvas, it, y) }
+        sunset?.let { mark(canvas, it, y) }
+    }
+
+    private fun mark(canvas: Canvas, instant: Long, y: Float) {
+        val x = bounds.left + bounds.width() * ((instant - start).toFloat() / (end - start))
+        ticks.color = 0xff392a23.toInt()
+        canvas.drawCircle(x, y, density * 4, ticks)
+        ticks.color = 0xffffdfa7.toInt()
+        canvas.drawCircle(x, y, density * 2.5f, ticks)
     }
 
     override fun setAlpha(alpha: Int) { track.alpha = alpha }

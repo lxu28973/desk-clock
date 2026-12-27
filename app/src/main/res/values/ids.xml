@@ -22,6 +22,8 @@
     <item type="id" name="scenery_timeline" />
     <item type="id" name="scenery_play" />
     <item type="id" name="scenery_now" />
+    <item type="id" name="scenery_sunrise" />
+    <item type="id" name="scenery_sunset" />
     <item type="id" name="scenery_done" />
     <item type="id" name="scene_auto" />
     <item type="id" name="scene_clear" />

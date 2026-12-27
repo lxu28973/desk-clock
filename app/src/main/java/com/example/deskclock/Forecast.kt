@@ -48,8 +48,9 @@ internal class ForecastSource(
         null
     } catch (_: JSONException) {
         null
-    } catch (_: SecurityException) {
-        // A device policy can deny Internet access even with the manifest permission.
+    } catch (e: RuntimeException) {
+        // Network policies and some connection implementations throw unchecked exceptions.
+        android.util.Log.w("Forecast", "Update failed: ${e.javaClass.simpleName}")
         null
     }
 

@@ -133,7 +133,14 @@ public class MainActivityTest {
             assertEquals(date.getTop(), weekday.getTop());
             assertTrue(date.getRight() <= weekday.getLeft());
             TextView minutes = activity.findViewById(R.id.minutes);
-            if (activity.findViewById(R.id.colon) != null) {
+            View colon = activity.findViewById(R.id.colon);
+            assertNotNull(colon);
+            boolean landscape = activity.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            assertEquals(landscape, colon.isShown());
+            if (landscape) {
+                assertTrue(activity.findViewById(R.id.hours).getRight() <= colon.getLeft());
+                assertTrue(colon.getRight() <= minutes.getLeft());
                 Rect bounds = new Rect();
                 minutes.getPaint().getTextBounds("00", 0, 2, bounds);
                 float center = minutes.getY() + minutes.getBaseline() + bounds.exactCenterY();

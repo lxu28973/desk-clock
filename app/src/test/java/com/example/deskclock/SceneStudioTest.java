@@ -66,6 +66,70 @@ public class SceneStudioTest {
         assertEquals(progress, bar.getProgress());
     }
 
+    @Test public void playbackAndPauseKeepCurrentTimeSeparate() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            Dialog studio = open(controller.get());
+            View preview = studio.findViewById(R.id.scenery_preview);
+            SeekBar timeline = studio.findViewById(R.id.scenery_timeline);
+            TextView play = studio.findViewById(R.id.scenery_play);
+            move(timeline, 400);
+            Object root = org.robolectric.util.ReflectionHelpers.callInstanceMethod(preview,"getViewRootImpl");
+            org.robolectric.shadows.ShadowViewRootImpl shadow = org.robolectric.shadow.api.Shadow.extract(root);
+            shadow.callWindowFocusChanged(true);
+            idle();
+            assertTrue(preview.hasWindowFocus());
+            assertTrue(play.performClick());
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+            assertTrue("Progress " + timeline.getProgress(),timeline.getProgress()>=435);
+            play.performClick();
+            int stopped = timeline.getProgress();
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500));
+            assertEquals(stopped,timeline.getProgress());
+            assertNull(new DisplayOptions(prefs).getScenery());
+        }
+    }
+
+    @Test public void shortcutsUseTheSavedLocationAndDoNotChangeTheLiveClock() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            Dialog editor = open(activity);
+            SeekBar bar = editor.findViewById(R.id.scenery_timeline);
+            SeekBar brightness = editor.findViewById(R.id.backdrop_intensity);
+            assertEquals(25, brightness.getMin());
+            assertEquals(100, brightness.getMax());
+            move(brightness, 25);
+            assertEquals("25%", androidx.core.view.ViewCompat.getStateDescription(brightness).toString());
+            var now = java.time.ZonedDateTime.now();
+            var start = now.toLocalDate().atStartOfDay(now.getZone()).toInstant();
+            var sun = new CelestialDay(now, 31.23, 121.47).getSun();
+            for (int id : new int[]{R.id.scenery_sunrise, R.id.scenery_sunset}) {
+                var event = id == R.id.scenery_sunrise ? sun.getRise() : sun.getSet();
+                assertTrue(editor.findViewById(id).performClick());
+                assertEquals(java.time.Duration.between(start, event.toInstant()).toMinutes(), bar.getProgress());
+            }
+            assertEquals(100, new DisplayOptions(prefs).getSceneBrightness());
+        }
+    }
+
+    @Test public void autoPreviewTracksWeatherChangesWithoutOverridingManualSelection() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            Dialog editor = open(activity);
+            var weather = app.getSharedPreferences("weather", 0);
+            weather.edit().putLong("model_time", 0L).apply();
+            activity.sendBroadcast(new android.content.Intent(android.content.Intent.ACTION_TIME_CHANGED));
+            idle();
+            var studio = (SceneStudio) org.robolectric.util.ReflectionHelpers.getField(activity, "studio");
+            assertNotNull(studio);
+            assertEquals(WeatherIcon.CLEAR, org.robolectric.util.ReflectionHelpers.callInstanceMethod(studio, "getIcon"));
+            editor.findViewById(R.id.scene_snow).performClick();
+            studio.updateObserved(WeatherIcon.STORM);
+            assertEquals(WeatherIcon.SNOW, org.robolectric.util.ReflectionHelpers.callInstanceMethod(studio, "getIcon"));
+            editor.findViewById(R.id.scene_auto).performClick();
+            assertEquals(WeatherIcon.STORM, org.robolectric.util.ReflectionHelpers.callInstanceMethod(studio, "getIcon"));
+        }
+    }
+
     @Test public void previewSurvivesRotationAndCancelsWithoutChangingTheClock() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             var activity = controller.get();
@@ -75,7 +139,7 @@ public class SceneStudioTest {
             var editor = open(activity);
             editor.findViewById(R.id.scene_snow).performClick();
             move(editor.findViewById(R.id.scenery_timeline), 720);
-            move(editor.findViewById(R.id.backdrop_intensity), 25);
+            move(editor.findViewById(R.id.backdrop_intensity), 50);
             assertEquals(realTime, hours.getText().toString());
             assertSame(scene, activity.findViewById(R.id.root).getBackground());
             assertNull(new DisplayOptions(prefs).getScenery());
@@ -83,7 +147,7 @@ public class SceneStudioTest {
             editor = shown();
             assertTrue(editor.findViewById(R.id.scene_snow).isSelected());
             assertEquals(720, ((SeekBar) editor.findViewById(R.id.scenery_timeline)).getProgress());
-            assertEquals(25, ((SeekBar) editor.findViewById(R.id.backdrop_intensity)).getProgress());
+            assertEquals(50, ((SeekBar) editor.findViewById(R.id.backdrop_intensity)).getProgress());
             editor.findViewById(R.id.panel_close).performClick();
             idle();
             assertNull(new DisplayOptions(prefs).getScenery());
@@ -100,7 +164,7 @@ public class SceneStudioTest {
             assertFalse(root.getBackground() instanceof WeatherLandscape);
             var editor = open(activity);
             editor.findViewById(R.id.scene_clear).performClick();
-            move(editor.findViewById(R.id.backdrop_intensity), 20);
+            move(editor.findViewById(R.id.backdrop_intensity), 45);
             editor.findViewById(R.id.scenery_done).performClick();
             idle();
             assertFalse(editor.isShowing());

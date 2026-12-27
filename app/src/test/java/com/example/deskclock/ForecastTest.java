@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Looper;
+import android.view.View;
 import android.widget.TextView;
 
 import org.junit.Test;
@@ -16,10 +17,14 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowSystemClock;
 
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.StringJoiner;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
@@ -38,9 +43,13 @@ public class ForecastTest {
     });
 
     private String hourly() {
+        return hourly(now);
+    }
+
+    private String hourly(ZonedDateTime time) {
         StringJoiner times = new StringJoiner(",", "[", "]");
         for (int i = 0; i <= 7; i++) {
-            times.add(String.valueOf(now.withMinute(0).plusHours(i).toEpochSecond()));
+            times.add(String.valueOf(time.withMinute(0).withSecond(0).plusHours(i).toEpochSecond()));
         }
         return "{\"time\":" + times + ",\"temperature_2m\":[1,0.2,-1.6,-4,-4,-4,-3,-3],"
             + "\"precipitation_probability\":[0,10,90,100,null,-1,101,0],"
@@ -133,6 +142,71 @@ public class ForecastTest {
             assertTrue(reopened.getChildAt(0) instanceof ForecastChart);
             assertEquals(2, requests.get());
             second.dismiss();
+        }
+    }
+
+    @Test @Config(sdk = {26, 35}) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void emptyPanelRecoversAtNextHourAfterNetworkException() throws InterruptedException {
+        var requests = new AtomicInteger();
+        var stub = new ForecastSource(context, 31.23, 121.47, url -> {
+            if (requests.incrementAndGet() == 1) throw new IllegalStateException("Lost network");
+            return "{\"hourly\":" + hourly(ZonedDateTime.now(ZoneOffset.UTC)) + "}";
+        });
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            var dialog = new Dialog(controller.get());
+            var panel = new ForecastPanel(controller.get(), 31.23, 121.47, null, stub);
+            dialog.setContentView(panel);
+            panel.refresh();
+            assertEquals(0, requests.get());
+            dialog.show();
+            waitForResult(panel, requests);
+            assertEquals(context.getString(R.string.forecast_retry), ((TextView) panel.getChildAt(0)).getText());
+            assertEquals(1, requests.get());
+            ShadowSystemClock.advanceBy(Duration.ofHours(1));
+            waitForResult(panel, requests);
+            assertTrue(panel.getChildAt(0) instanceof ForecastChart);
+            assertEquals(2, requests.get());
+            dialog.dismiss();
+            ShadowSystemClock.advanceBy(Duration.ofHours(1));
+            shadowOf(Looper.getMainLooper()).idle();
+            panel.refresh();
+            assertEquals(2, requests.get());
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void hidingPanelCancelsInFlightRequestAndIgnoresLateResponse() throws InterruptedException {
+        var requests = new AtomicInteger();
+        var started = new CountDownLatch(1);
+        var cancelled = new CountDownLatch(1);
+        var stub = new ForecastSource(context, 31.23, 121.47, url -> {
+            if (requests.incrementAndGet() > 1) return "{}";
+            started.countDown();
+            try {
+                new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException expected) {
+                cancelled.countDown();
+            }
+            return "{\"hourly\":" + hourly() + "}";
+        });
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            var dialog = new Dialog(controller.get());
+            var panel = new ForecastPanel(controller.get(), 31.23, 121.47, now, stub);
+            dialog.setContentView(panel);
+            dialog.show();
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            panel.setVisibility(View.INVISIBLE);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+            assertTrue(cancelled.await(2, TimeUnit.SECONDS));
+            panel.refresh();
+            assertEquals(1, requests.get());
+            panel.setVisibility(View.VISIBLE);
+            waitForResult(panel, requests);
+            assertEquals(2, requests.get());
+            assertNull(stub.cached(now));
+            assertEquals(context.getString(R.string.forecast_retry), ((TextView) panel.getChildAt(0)).getText());
+            dialog.dismiss();
         }
     }
 
