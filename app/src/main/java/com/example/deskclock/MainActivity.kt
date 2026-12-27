@@ -73,8 +73,10 @@ class MainActivity : Activity() {
     private var skyLocation: Pair<Double, Double>? = null
     private lateinit var sky: TextView
     private var locationDialog: AlertDialog? = null
+    private var locationFailure: Pair<LocationMode, LocationProblem>? = null
 
     private var locating: LocationMode? = null
+    private var locationDeadline = 0L
     private var awaitingPermission = false
     private var started = false
     private var locationRequest: PhoneLocation? = null
@@ -133,7 +135,7 @@ class MainActivity : Activity() {
         sky = findViewById(R.id.sky)
         sky.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
             if (r - l != oldR - oldL) sky.post {
-                skyLocation?.let { (lat, lon) -> showWeather(lat, lon) }
+                skyLocation?.let { (lat, lon) -> showWeather(lat, lon, ZonedDateTime.now()) }
             }
         }
         dateRow.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
@@ -168,6 +170,7 @@ class MainActivity : Activity() {
         buildFormatters()
         val prefs = getPreferences(MODE_PRIVATE)
         locating = savedInstanceState?.getString("locationMode")?.let { LocationMode.valueOf(it) }
+        locationDeadline = savedInstanceState?.getLong("locationDeadline") ?: 0L
         awaitingPermission = savedInstanceState?.getBoolean("awaitingPermission") == true
         if (!prefs.contains("latitude") && !prefs.getBoolean("askedLocation", false)) {
             requestPhoneLocation()
@@ -192,13 +195,32 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt("sheet", sheetId)
         outState.putString("locationMode", locating?.name)
+        outState.putLong("locationDeadline", locationDeadline)
         outState.putBoolean("awaitingPermission", awaitingPermission)
+        val dialog = locationDialog?.takeIf { it.isShowing } ?: return
+        val failure = locationFailure
+        if (failure == null) {
+            outState.putBundle("locationInput", dialog.onSaveInstanceState())
+        } else {
+            outState.putString("failedLocationMode", failure.first.name)
+            outState.putString("locationProblem", failure.second.name)
+        }
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        if (locating != null || locationDialog != null || isFinishing) return
+        val input = savedInstanceState.getBundle("locationInput")
+        if (input != null) return showLocationDialog(input)
+        val mode = savedInstanceState.getString("failedLocationMode") ?: return
+        val problem = savedInstanceState.getString("locationProblem") ?: return
+        showLocationFailure(LocationMode.valueOf(mode), LocationProblem.valueOf(problem))
     }
 
     override fun onStop() {
         started = false
         if (!isChangingConfigurations && locationRequest != null) locating = null
-        cancelLocationFix()
+        cancelLocationFix(keepDeadline = isChangingConfigurations)
         super.onStop()
     }
 
@@ -357,14 +379,14 @@ class MainActivity : Activity() {
         frameClock()
     }
 
-    private fun showWeather(lat: Double, lon: Double, now: ZonedDateTime = localMinute) {
+    private fun showWeather(lat: Double, lon: Double, now: ZonedDateTime) {
         val forecast = weather.current(lat, lon)
         val air = airQuality.current(lat, lon)
         currentDetails?.let { renderDetails(it, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         sky.showConditions(forecast, air, skyMap.isDaylight, landscape)
         val icon = forecast.icon
-        if (!options.showLandscape || forecast.cached || icon == null) {
+        if (!options.showLandscape || !forecast.skyCurrent || icon == null) {
             clearLandscape()
             return
         }
@@ -524,17 +546,20 @@ class MainActivity : Activity() {
     private fun startLocationFix() {
         val mode = locating ?: return
         if (!started || awaitingPermission || locationRequest != null) return
+        // 授权后才开始计时，旋转屏幕时沿用原来的截止时间。
+        if (locationDeadline == 0L) locationDeadline = SystemClock.elapsedRealtime() + mode.timeoutMs
         val request = PhoneLocation(this, mode, onFix = { lat, lon, cached ->
             saveLocation(lat, lon)
             if (cached) Toast.makeText(this, R.string.recent_location, Toast.LENGTH_LONG).show()
         }, onFailure = { problem -> showLocationFailure(mode, problem) })
         locationRequest = request
-        request.start()
+        request.start(locationDeadline)
     }
 
-    private fun cancelLocationFix() {
+    private fun cancelLocationFix(keepDeadline: Boolean = false) {
         locationRequest?.cancel()
         locationRequest = null
+        if (!keepDeadline) locationDeadline = 0L
     }
 
     private fun finishLocation() {
@@ -591,11 +616,16 @@ class MainActivity : Activity() {
                 builder.setPositiveButton(R.string.use_satellite) { _, _ -> requestPhoneLocation(LocationMode.SATELLITE) }
             }
         }
-        trackDialog(builder.create())
+        trackDialog(builder.create(), mode to problem)
     }
 
-    private fun trackDialog(dialog: AlertDialog) {
+    private fun trackDialog(
+        dialog: AlertDialog,
+        failure: Pair<LocationMode, LocationProblem>? = null,
+        input: Bundle? = null
+    ) {
         locationDialog = dialog
+        locationFailure = failure
         updateScreenAwake()
         dialog.setOnDismissListener {
             if (locationDialog === dialog) {
@@ -603,7 +633,8 @@ class MainActivity : Activity() {
                 updateScreenAwake()
             }
         }
-        dialog.show()
+        // 恢复可见弹窗时 Android 会自行调用 show()。
+        if (input != null) dialog.onRestoreInstanceState(input) else dialog.show()
     }
 
     private fun dismissLocationDialog() {
@@ -613,7 +644,7 @@ class MainActivity : Activity() {
         updateScreenAwake()
     }
 
-    private fun showLocationDialog() {
+    private fun showLocationDialog(input: Bundle? = null) {
         finishLocation()
         if (locationDialog != null) return
         val prefs = getPreferences(MODE_PRIVATE)
@@ -630,7 +661,7 @@ class MainActivity : Activity() {
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
             .create()
-        trackDialog(dialog)
+        trackDialog(dialog, input = input)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { requestPhoneLocation() }
         fields.findViewById<View>(R.id.satellite).setOnClickListener { requestPhoneLocation(LocationMode.SATELLITE) }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

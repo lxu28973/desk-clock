@@ -36,10 +36,11 @@ internal class PhoneLocation(
     private var active = false
     private val timeout = Runnable { finishWithoutUpdate(LocationProblem.TIMEOUT) }
 
-    fun start() {
+    fun start(deadline: Long) {
         active = true
         if (!mode.allowed(context)) return fail(LocationProblem.PERMISSION)
         if (!LocationManagerCompat.isLocationEnabled(manager)) return fail(LocationProblem.DISABLED)
+        if (SystemClock.elapsedRealtime() >= deadline) return finishWithoutUpdate(LocationProblem.TIMEOUT)
         if (mode == LocationMode.APPROXIMATE) {
             recentLocation(FRESH_MS)?.let { return accept(it, cached = false) }
         }
@@ -56,7 +57,7 @@ internal class PhoneLocation(
             }
         }
         if (pending.isEmpty()) return finishWithoutUpdate(LocationProblem.NO_PROVIDER)
-        handler.postDelayed(timeout, mode.timeoutMs)
+        handler.postDelayed(timeout, (deadline - SystemClock.elapsedRealtime()).coerceIn(0L, mode.timeoutMs))
     }
 
     private fun sources(): List<String> = when (mode) {

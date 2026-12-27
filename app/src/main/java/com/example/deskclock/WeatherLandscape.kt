@@ -41,7 +41,8 @@ internal class WeatherLandscape(
     private var wallTime = now.toInstant().toEpochMilli()
     private var epoch = wallTime
     private var running = false
-    private var seconds = 0f
+    // A Float loses entire 32 ms frames after several days of continuous use.
+    private var seconds = 0.0
 
     fun update(icon: WeatherIcon, now: ZonedDateTime, lat: Double, lon: Double) {
         if (lat != latitude || lon != longitude) {
@@ -53,13 +54,14 @@ internal class WeatherLandscape(
         wallTime = now.toInstant().toEpochMilli()
         epoch = wallTime
         lake.change(icon, anchor, running)
-        if (running) invalidateSelf() else seek(now, seconds)
+        if (!running) lake.settle()
+        invalidateSelf()
     }
 
     /** A still frame at any instant, independent of the system's animation speed. */
     fun seek(now: ZonedDateTime, elapsed: Float) {
         epoch = now.toInstant().toEpochMilli()
-        seconds = elapsed
+        seconds = elapsed.toDouble()
         lake.settle()
         invalidateSelf()
     }
@@ -75,7 +77,7 @@ internal class WeatherLandscape(
         if (!running) return
         val now = SystemClock.uptimeMillis()
         epoch = wallTime + (now - anchor)
-        seconds = (now - start) / 1000f
+        seconds = (now - start) / 1000.0
         lake.advance(now)
         invalidateSelf()
         scheduleSelf(this, now + if (lake.wet > 0f) 32L else 50L)
@@ -111,8 +113,8 @@ internal class WeatherLandscape(
         if (layer.alpha != 255 || layer.colorFilter != null) canvas.saveLayer(viewport, layer)
         canvas.save()
         // Small, slow drift for the shoreline and stationary details.
-        canvas.translate(w * (.006f * sin(.006f * seconds) - .007f),
-            h * (.006f * sin(.009f * seconds) - .007f))
+        canvas.translate(w * (.006f * sin(.006 * seconds).toFloat() - .007f),
+            h * (.006f * sin(.009 * seconds).toFloat() - .007f))
         canvas.scale(1.014f, 1.014f)
         lake.draw(canvas, viewport, frame)
         val pale = lake[WeatherIcon.SNOW] + lake[WeatherIcon.FOG]

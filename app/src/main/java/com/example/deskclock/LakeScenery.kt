@@ -95,7 +95,7 @@ internal class LakeScenery(private val resources: Resources, initial: WeatherIco
         }
     }
 
-    fun weather(canvas: Canvas, w: Float, h: Float, t: Float, sky: SkyFrame) {
+    fun weather(canvas: Canvas, w: Float, h: Float, t: Double, sky: SkyFrame) {
         if (wet <= 0f) return
         for (scene in scenes) {
             if (scene.weight > 0f) precipitation.draw(canvas, w, h, scene.icon, t,

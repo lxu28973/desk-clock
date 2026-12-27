@@ -3,6 +3,9 @@ package com.example.deskclock;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.view.Gravity;
 import android.view.View;
 
@@ -46,6 +49,40 @@ public class AnalogFaceTest {
             assertTrue(Color.red(image.getPixel(x, y - 82)) > 120);
             assertTrue(Color.red(image.getPixel(x + 48, y)) > 120);
             assertTrue(Color.red(image.getPixel(x - 48, y)) < 60);
+        }
+    }
+
+    @Test public void lunarHandsAreDrawnAtDialScaleAndStayInsideTheRim() {
+        var star = new StarDial();
+        var image = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888);
+        class HandCanvas extends Canvas {
+            int fullLengthPaths;
+
+            HandCanvas() {
+                super(image);
+                translate(180, 180);
+            }
+
+            @Override public void drawPath(Path path, Paint paint) {
+                // Android 8 hardware rendering can cache a path at its unscaled size.
+                if (paint.getColor() == 0xffedf5fa || paint.getColor() == 0xffb8ccde) {
+                    RectF bounds = new RectF();
+                    path.computeBounds(bounds, true);
+                    assertTrue(bounds.height() >= 88);
+                    fullLengthPaths++;
+                }
+                super.drawPath(path, paint);
+            }
+        }
+        for (boolean compact : new boolean[]{false, true}) {
+            image.eraseColor(Color.TRANSPARENT);
+            var canvas = new HandCanvas();
+            star.draw(canvas, 9 * 60 + 45, -1, compact, false);
+            assertEquals(2, canvas.fullLengthPaths);
+            assertTrue(Color.red(image.getPixel(60, 180)) > 185);
+            assertTrue(Color.red(image.getPixel(118, 154)) > 120);
+            assertEquals(0, Color.alpha(image.getPixel(20, 180)));
+            assertTrue(Color.red(image.getPixel(172, 150)) < 100);
         }
     }
 

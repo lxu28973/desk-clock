@@ -202,11 +202,11 @@ internal class CelestialPanel @JvmOverloads constructor(
 private class MoonPortrait(context: Context, private val moon: CelestialMoon) : View(context) {
     private val star = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.accent) }
     private val glint = Path().apply {
-        moveTo(0f, -1.25f)
-        quadTo(.09f, -.08f, 1f, 0f)
-        quadTo(.09f, .08f, 0f, 1.25f)
-        quadTo(-.09f, .08f, -1f, 0f)
-        quadTo(-.09f, -.08f, 0f, -1.25f)
+        moveTo(0f, -125f)
+        quadTo(9f, -8f, 100f, 0f)
+        quadTo(9f, 8f, 0f, 125f)
+        quadTo(-9f, 8f, -100f, 0f)
+        quadTo(-9f, -8f, 0f, -125f)
     }
     override fun onDraw(canvas: Canvas) {
         val r = minOf(width, height) * .36f
@@ -216,7 +216,7 @@ private class MoonPortrait(context: Context, private val moon: CelestialMoon) : 
         fun sparkle(u: Float, v: Float, size: Float) {
             canvas.save()
             canvas.translate(x + u * r, y + v * r)
-            canvas.scale(size * r, size * r)
+            canvas.scale(size * r / 100, size * r / 100)
             canvas.drawPath(glint, star)
             canvas.restore()
         }

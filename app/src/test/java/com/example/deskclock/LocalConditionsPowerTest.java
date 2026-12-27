@@ -97,7 +97,8 @@ public class LocalConditionsPowerTest {
     @Test public void switchingModesRecomputesFreshnessAndPendingRetry() throws Exception {
         weather.setActive(true);
         seed(4, 4);
-        current();
+        cache.edit().putInt("code", 61).apply();
+        assertTrue(current().getSkyCurrent());
         assertNull(requests.poll(50, TimeUnit.MILLISECONDS));
         weather.setPowerSaving(true);
         seed(6, 6);
@@ -106,6 +107,7 @@ public class LocalConditionsPowerTest {
         weather.setPowerSaving(false);
         awaitFetch();
         assertTrue(current().getHeadline().contains("缓存"));
+        assertFalse(current().getSkyCurrent());
         weather.setPowerSaving(true);
         ShadowSystemClock.advanceBy(Duration.ofMinutes(6));
         current();

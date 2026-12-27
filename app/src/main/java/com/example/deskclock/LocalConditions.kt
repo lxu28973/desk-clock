@@ -22,7 +22,8 @@ internal data class ConditionsText(
     val apparent: String? = null,
     val wind: String? = null,
     val uv: String? = null,
-    val cached: Boolean = false
+    val skyCurrent: Boolean = false,
+    val staleEstimateTime: Long? = null
 ) {
     val metrics get() = listOfNotNull(wind, uv)
 }
@@ -81,11 +82,12 @@ internal abstract class LocalConditions<T>(
 
         val observed = prefs.getLong("observed", 0)
         val text = format(prefs, observed)
-        if (!failed && now - observed in 0..maxAgeMillis) return text
+        val updatedAt = text.staleEstimateTime ?: observed
+        if (!failed && now - updatedAt in 0..maxAgeMillis) return text
         val stamp = java.text.DateFormat.getDateTimeInstance(
-            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(observed))
+            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(updatedAt))
         return text.copy(
-            cached = true,
+            skyCurrent = !failed && text.skyCurrent,
             headline = context.getString(R.string.short_cached, text.headline),
             details = context.getString(R.string.weather_cached, text.details, stamp)
         )

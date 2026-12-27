@@ -31,13 +31,23 @@ internal class StarDial {
         -86f, -62f, -55f, -51f, -37f, -92f, -28f, -42f, 27f, -102f,
         42f, -63f, 48f, -87f, 65f, -32f, 85f, -53f, -44f, 82f, 37f, 61f
     )
-    private val hand = Path().apply {
-        moveTo(-1f, 0f)
-        lineTo(-.28f, -1f)
-        lineTo(.28f, -1f)
-        lineTo(1f, 0f)
-        close()
+    // Android 8 can rasterize a tiny path before scaling it. Build the hands in
+    // dial coordinates so the renderer never has to stretch a one-pixel mask.
+    private class Hand(length: Float, width: Float) {
+        private fun shape(h: Float, w: Float) = Path().apply {
+            moveTo(-w, 0f)
+            lineTo(-.28f * w, -h)
+            lineTo(.28f * w, -h)
+            lineTo(w, 0f)
+            close()
+        }
+        val outline = shape(length + 1f, width + 1.45f)
+        val face = shape(length, width)
     }
+    private val hour = Hand(89f, 4.6f)
+    private val minute = Hand(136f, 2.8f)
+    private val previewHour = Hand(89f, 7f)
+    private val previewMinute = Hand(136f, 4.8f)
 
     init {
         // Group by stroke width so a complete 120-division scale takes four draws.
@@ -100,8 +110,8 @@ internal class StarDial {
         moon.draw(canvas, 0f, -75f, radius)
         val elapsed = minutes + seconds.coerceAtLeast(0) / 60f
         ink.style = Paint.Style.FILL
-        drawHand(canvas, elapsed * .5f, 89f, if (compact) 7f else 4.6f, 0xffb8ccde.toInt())
-        drawHand(canvas, (elapsed % 60) * 6f, 136f, if (compact) 4.8f else 2.8f, 0xffedf5fa.toInt())
+        drawHand(canvas, elapsed * .5f, if (compact) previewHour else hour, 0xffb8ccde.toInt())
+        drawHand(canvas, (elapsed % 60) * 6f, if (compact) previewMinute else minute, 0xffedf5fa.toInt())
         if (seconds >= 0) {
             canvas.save()
             canvas.rotate(seconds * 6f)
@@ -117,18 +127,14 @@ internal class StarDial {
         canvas.drawCircle(0f, 0f, 2.5f, ink)
     }
 
-    private fun drawHand(canvas: Canvas, angle: Float, length: Float, width: Float, color: Int) {
+    private fun drawHand(canvas: Canvas, angle: Float, hand: Hand, color: Int) {
         canvas.save()
         canvas.rotate(angle)
         // Narrow dark keyline against a bright moon or the other hand.
-        canvas.save()
-        canvas.scale(width + 1.45f, length + 1f)
         ink.color = 0xff030913.toInt()
-        canvas.drawPath(hand, ink)
-        canvas.restore()
-        canvas.scale(width, length)
+        canvas.drawPath(hand.outline, ink)
         ink.color = color
-        canvas.drawPath(hand, ink)
+        canvas.drawPath(hand.face, ink)
         canvas.restore()
     }
 }

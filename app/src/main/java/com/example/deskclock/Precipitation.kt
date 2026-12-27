@@ -26,7 +26,7 @@ internal class Precipitation {
     private val cloudLight = RadialGradient(0f, 0f, 1f,
         0xffb6c6ff.toInt(), 0x008697ee, Shader.TileMode.CLAMP)
 
-    fun draw(canvas: Canvas, width: Float, height: Float, icon: WeatherIcon, seconds: Float, light: Float) {
+    fun draw(canvas: Canvas, width: Float, height: Float, icon: WeatherIcon, seconds: Double, light: Float) {
         val unit = minOf(width, height) / 720f
         if (unit <= 0f) return
         if (light <= 0f) return
@@ -46,10 +46,14 @@ internal class Precipitation {
         return (.36f + .64f * veil) * (1f - .65f * mid * (1f - edge))
     }
 
-    private fun wrap(value: Float, period: Float) = (value % period).let { if (it < 0f) it + period else it }
+    // Narrow only after wrapping the accumulated travel to screen coordinates.
+    private fun wrap(value: Double, period: Float): Float {
+        val remainder = value % period
+        return (if (remainder < 0.0) remainder + period else remainder).toFloat()
+    }
 
-    private fun snow(canvas: Canvas, w: Float, h: Float, t: Float, u: Float, light: Float) {
-        val gust = 18f * sin(t * .61f)
+    private fun snow(canvas: Canvas, w: Float, h: Float, t: Double, u: Float, light: Float) {
+        val gust = 18.0 * sin(t * .61)
         val margin = 10f * u
         ink.style = Paint.Style.FILL
         ink.color = 0xffe9f4ff.toInt()
@@ -57,9 +61,9 @@ internal class Precipitation {
             val d = p.depth
             val fall = (23f + 74f * d) * p.speed
             val sway = (6f + 19f * d) * sin(t * p.speed + p.phase) + gust * d
-            val x = wrap(w * p.x + u * (sway - .34f * t * fall), w + 2 * margin) - margin
+            val x = wrap(w * p.x + u * (sway - .34 * t * fall), w + 2 * margin) - margin
             val y = wrap(h * p.y + u * t * fall, h + 2 * margin) - margin
-            val alpha = light * visibility(x / w, y / h) * (.82f + .18f * sin(p.phase + 1.6f * t))
+            val alpha = light * visibility(x / w, y / h) * (.82f + .18f * sin(p.phase + 1.6 * t).toFloat())
             if (d < .76f) {
                 ink.alpha = ((75f + 132f * d) * alpha).toInt()
                 canvas.drawCircle(x, y, u * (.8f + d * 2.4f), ink)
@@ -78,12 +82,12 @@ internal class Precipitation {
         }
     }
 
-    private fun rain(canvas: Canvas, w: Float, h: Float, t: Float, u: Float, light: Float, storm: Boolean) {
+    private fun rain(canvas: Canvas, w: Float, h: Float, t: Double, u: Float, light: Float, storm: Boolean) {
         if (storm) {
             // A slow, local glow in the cloud bank, without full-screen flashes.
             ink.style = Paint.Style.FILL
             ink.shader = cloudLight
-            ink.alpha = ((17f + 9f * sin(.78f * t) + 5f * sin(1.39f * t)) * light).toInt()
+            ink.alpha = ((17.0 + 9.0 * sin(.78 * t) + 5.0 * sin(1.39 * t)) * light).toInt()
             canvas.save()
             canvas.translate(.76f * w, .23f * h)
             canvas.scale(.31f * w, .18f * h)

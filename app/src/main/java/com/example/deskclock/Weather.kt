@@ -115,9 +115,12 @@ internal class Weather(
                 add(model.joinToString(" · "))
             }
         }.joinToString("\n")
-        // The sky condition may be older than the nearby station's temperature.
+        // The station supplies temperature and wind, never the sky condition.
+        val now = System.currentTimeMillis()
+        val modelFresh = now - modelTime in 0..maxAgeMillis
         return ConditionsText(headline, details, icon, apparent, wind, uv,
-            cached = System.currentTimeMillis() - modelTime !in 0..maxAgeMillis)
+            skyCurrent = icon != null && modelFresh && (km.isFinite() || now - observed in 0..maxAgeMillis),
+            staleEstimateTime = modelTime.takeIf { it > 0 && !modelFresh })
     }
 }
 

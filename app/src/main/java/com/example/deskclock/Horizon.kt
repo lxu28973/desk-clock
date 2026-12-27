@@ -82,11 +82,11 @@ internal class Horizon {
         for (i in it.indices) it[i] = random.nextFloat()
     }
     private val glint = Path().apply {
-        moveTo(0f, -1.4f)
-        quadTo(.1f, -.1f, 1f, 0f)
-        quadTo(.1f, .1f, 0f, 1.4f)
-        quadTo(-.1f, .1f, -1f, 0f)
-        quadTo(-.1f, -.1f, 0f, -1.4f)
+        moveTo(0f, -14f)
+        quadTo(1f, -1f, 10f, 0f)
+        quadTo(1f, 1f, 0f, 14f)
+        quadTo(-1f, 1f, -10f, 0f)
+        quadTo(-1f, -1f, 0f, -14f)
     }
 
     // Broken highlights, widening and dimming towards the foreground.
@@ -125,7 +125,7 @@ internal class Horizon {
                 if (abs(x - source) * span < 14 * dp) continue
                 canvas.save()
                 canvas.translate(x * span, -(if (i == 1) .45f else .86f) * halfHeight)
-                canvas.scale(1.8f * dp, 1.8f * dp)
+                canvas.scale(.18f * dp, .18f * dp)
                 ink.color = 0xD0FFE0A0.toInt()
                 canvas.drawPath(glint, ink)
                 canvas.restore()

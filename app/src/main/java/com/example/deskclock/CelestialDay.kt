@@ -13,21 +13,39 @@ internal class CelestialDay(now: ZonedDateTime, private val latitude: Double, pr
     private val duration = Duration.between(start, end)
     val moon = MoonTimes.compute().on(start).at(latitude, longitude).limit(duration).execute()
     val sun = SunTimes.compute().on(start).at(latitude, longitude).limit(duration).execute()
+
+    private fun events(times: SunTimes) = listOfNotNull(
+        times.rise?.let { Event(it, true) },
+        times.set?.let { Event(it, false) }
+    ).sortedBy { it.time }
+
+    // SunTimes returns only the first rise and set. During a clock rollback or a
+    // seasonal shift near midnight, either can happen twice in the same local day.
+    private val today = buildList<Event> {
+        addAll(events(sun))
+        if (size < 2 || !last().time.isBefore(end)) return@buildList
+        val remaining = Duration.between(last().time, end)
+        val tail = SunTimes.compute().on(end).at(latitude, longitude).reverse().limit(remaining).execute()
+        for (event in events(tail)) {
+            // Reverse searches can also return the crossing at the start of the window.
+            if (event.rising != last().rising && event.time.isAfter(last().time) && event.time.isBefore(end)) {
+                add(event)
+            }
+        }
+    }
+
     private val tomorrow by lazy {
         val next = end.toLocalDate().plusDays(1).atStartOfDay(end.zone)
-        SunTimes.compute().on(end).at(latitude, longitude).limit(Duration.between(end, next)).execute()
+        events(SunTimes.compute().on(end).at(latitude, longitude).limit(Duration.between(end, next)).execute())
     }
 
     // Daylight can straddle midnight, e.g. when the observation site is abroad.
-    val daylight: List<Pair<ZonedDateTime, ZonedDateTime>> = run {
-        val rise = sun.rise
-        val set = sun.set
-        when {
-            rise == null && set == null -> if (sun.isAlwaysUp) listOf(start to end) else emptyList()
-            rise == null || set == null -> listOf((rise ?: start) to (set ?: end))
-            set.isBefore(rise) -> listOf(start to set, rise to end)
-            else -> listOf(rise to set)
+    val daylight: List<Pair<ZonedDateTime, ZonedDateTime>> = buildList {
+        var from = start
+        for (event in today) {
+            if (event.rising) from = event.time else add(from to event.time)
         }
+        if (today.lastOrNull()?.rising ?: sun.isAlwaysUp) add(from to end)
     }
     // Use the same minute precision as the labels on either end of the interval.
     val daylightMinutes = daylight.sumOf { (a, b) -> displayedMinutes(a, b) }
@@ -37,11 +55,8 @@ internal class CelestialDay(now: ZonedDateTime, private val latitude: Double, pr
     data class Event(val time: ZonedDateTime, val rising: Boolean) {
         fun minutesFrom(now: ZonedDateTime) = displayedMinutes(now, time)
     }
-    fun nextEvent(now: ZonedDateTime): Event? {
-        fun next(times: SunTimes) = listOfNotNull(times.rise?.let { Event(it, true) }, times.set?.let { Event(it, false) })
-            .filter { it.time.isAfter(now) }.minByOrNull { it.time }
-        return next(sun) ?: next(tomorrow)
-    }
+    fun nextEvent(now: ZonedDateTime): Event? =
+        today.firstOrNull { it.time.isAfter(now) } ?: tomorrow.firstOrNull { it.time.isAfter(now) }
 }
 
 private fun displayedMinutes(a: ZonedDateTime, b: ZonedDateTime) =

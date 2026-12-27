@@ -77,7 +77,7 @@ internal class LakeLight(resources: Resources) {
         return h * (.417f - (.417f - high) * arc)
     }
 
-    fun draw(canvas: Canvas, sky: SkyFrame, lake: LakeScenery, t: Float) {
+    fun draw(canvas: Canvas, sky: SkyFrame, lake: LakeScenery, t: Double) {
         val sx = x(sky.sunEast)
         val sy = y(sky.sunAltitude + .83f)
         val mx = x(sky.moonEast)
@@ -138,7 +138,7 @@ internal class LakeLight(resources: Resources) {
         water(canvas, cabin, t, .84f - .48f * sky.daylight, amber, 0xffffb966.toInt(), true)
     }
 
-    private fun water(canvas: Canvas, center: Float, t: Float, strength: Float,
+    private fun water(canvas: Canvas, center: Float, t: Double, strength: Float,
                       shader: Shader, color: Int, cabin: Boolean = false) {
         if (strength < .002f) return
         val span = if (cabin) .071f else .199f
@@ -149,11 +149,11 @@ internal class LakeLight(resources: Resources) {
         for (i in 0 until count * 4 step 4) {
             val depth = ripples[i]
             val phase = t * (1.32f + ripples[i + 1] * 1.88f) + i
-            val pulse = .51f + .49f * sin(phase)
+            val pulse = .51f + .49f * sin(phase).toFloat()
             val spread = if (cabin) .014f else .035f + depth * .11f
             val offset = ripples[i + 2] + ripples[i + 3] - 1f
-            val x = center + w * (spread * offset + .004f * sin(phase * .58f))
-            val y = .654f + span * depth + .002f * cos(phase * .86f)
+            val x = center + w * (spread * offset + .004f * sin(phase * .58).toFloat())
+            val y = .654f + span * depth + .002f * cos(phase * .86).toFloat()
             // Keep highlights on the lake, inside the near banks.
             val shore = smooth(.71f, .91f, y) * if (portrait) .27f else .18f
             if (x < w * shore || x > w * (1f - shore)) continue
@@ -164,16 +164,16 @@ internal class LakeLight(resources: Resources) {
         }
     }
 
-    private fun haze(canvas: Canvas, fog: Float, daylight: Float, t: Float) {
+    private fun haze(canvas: Canvas, fog: Float, daylight: Float, t: Double) {
         for (i in 0..6) {
-            val x = w * (.12f + i * .135f + .105f * sin(.072f * t + i * 1.53f))
-            val y = h * (.455f + i * .025f + .015f * sin(.11f * t + i))
+            val x = w * (.12f + i * .135f + .105f * sin(.072 * t + i * 1.53).toFloat())
+            val y = h * (.455f + i * .025f + .015f * sin(.11 * t + i).toFloat())
             wash(canvas, mist, x, y, .28f * w, h * (.019f + .029f * fog),
                 .06f + .042f * daylight + .25f * fog)
         }
     }
 
-    private fun stars(canvas: Canvas, intensity: Float, t: Float) {
+    private fun stars(canvas: Canvas, intensity: Float, t: Double) {
         if (intensity <= 0f) return
         ink.color = 0xffe3edff.toInt()
         for (i in 0 until 300 step 3) {

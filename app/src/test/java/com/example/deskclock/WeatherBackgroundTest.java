@@ -134,6 +134,20 @@ public class WeatherBackgroundTest {
             .putLong("model_time", System.currentTimeMillis() - 3_600_000L).apply();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             assertFalse(hasScene(controller.get()));
+            TextView footer = controller.get().findViewById(R.id.sky);
+            assertTrue(footer.getText().toString().contains("缓存"));
+        }
+    }
+
+    @Test public void olderStationDoesNotHideFreshWeather() {
+        long now = System.currentTimeMillis();
+        weather.edit().putFloat("station_km", 13f)
+            .putLong("observed", now - 32 * 60_000L)
+            .putLong("model_time", now - 2 * 60_000L).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertTrue(hasScene(controller.get()));
+            TextView footer = controller.get().findViewById(R.id.sky);
+            assertTrue(footer.getText().toString().contains("缓存"));
         }
     }
 

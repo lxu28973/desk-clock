@@ -67,6 +67,15 @@ public class ForecastTest {
         assertEquals(-2, source.cached(now).getHours().get(1).getTemperature());
     }
 
+    @Test public void deniedNetworkKeepsTheCachedForecast() {
+        source.accept(hourly(), now);
+        var blocked = new ForecastSource(context, 31.23, 121.47, url -> {
+            throw new SecurityException("Network blocked");
+        });
+        assertNull(blocked.fetch());
+        assertEquals(-2, blocked.cached(now.plusMinutes(10)).getHours().get(1).getTemperature());
+    }
+
     @Test public void cachedForecastAdvancesWithTheHourAndIsolatedByLocation() {
         source.accept(hourly(), now);
         var other = new ForecastSource(context, 30.0, 121.47, url -> "");

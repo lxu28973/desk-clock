@@ -9,11 +9,27 @@ internal data class NightHours(val start: Int, val end: Int) {
         else minute >= start || minute < end
 
     fun nextChange(now: ZonedDateTime): Long {
-        val next = if (contains(now.hour * 60 + now.minute)) end else start
-        fun boundary(days: Long) = now.toLocalDate().plusDays(days)
-            .atTime(next / 60, next % 60).atZone(now.zone)
-        val today = boundary(0)
-        return (if (today.isAfter(now)) today else boundary(1)).toInstant().toEpochMilli()
+        val dim = contains(now.hour * 60 + now.minute)
+        val next = if (dim) end else start
+        fun boundary(from: ZonedDateTime): Long {
+            val local = from.toLocalDate().atTime(next / 60, next % 60)
+            val today = local.atZone(from.zone)
+            val time = if (today.isAfter(from)) today else local.plusDays(1).atZone(from.zone)
+            return time.toInstant().toEpochMilli()
+        }
+        if (start == end) return boundary(now)
+
+        // Within one UTC offset the next boundary is unambiguous. A clock jump can
+        // cross that boundary, skip the whole interval, or repeat part of it.
+        val rules = now.zone.rules
+        var cursor = now
+        while (true) {
+            val scheduled = boundary(cursor.withFixedOffsetZone())
+            val jump = rules.nextTransition(cursor.toInstant())?.instant ?: return scheduled
+            if (jump.toEpochMilli() > scheduled) return scheduled
+            cursor = jump.atZone(now.zone)
+            if (contains(cursor.hour * 60 + cursor.minute) != dim) return jump.toEpochMilli()
+        }
     }
 }
 
