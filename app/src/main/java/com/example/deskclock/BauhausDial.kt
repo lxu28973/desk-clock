@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.withRotation
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -118,20 +119,19 @@ internal class BauhausDial {
         hand(canvas, elapsed % 60f * 6f, 121f, if (compact) 6f else 3.6f, ivory)
         val coral = if (protectedMode) 0xffae7768.toInt() else 0xfff3937c.toInt()
         if (seconds >= 0) {
-            canvas.save()
-            canvas.rotate(seconds * 6f)
-            ink.strokeCap = Paint.Cap.ROUND
-            // Separate the fine seconds hand from the ivory hand when they align.
-            if (!compact) {
-                stroke(0x80030706.toInt(), 3f)
+            canvas.withRotation(seconds * 6f) {
+                ink.strokeCap = Paint.Cap.ROUND
+                // Separate the fine seconds hand from the ivory hand when they align.
+                if (!compact) {
+                    stroke(0x80030706.toInt(), 3f)
+                    canvas.drawLine(0f, -143f, 0f, 26f, ink)
+                }
+                stroke(coral, if (compact) 4f else 1.65f)
                 canvas.drawLine(0f, -143f, 0f, 26f, ink)
+                ink.strokeCap = Paint.Cap.BUTT
+                ink.style = Paint.Style.FILL
+                canvas.drawCircle(0f, -119f, if (compact) 10f else 5.5f, ink)
             }
-            stroke(coral, if (compact) 4f else 1.65f)
-            canvas.drawLine(0f, -143f, 0f, 26f, ink)
-            ink.strokeCap = Paint.Cap.BUTT
-            ink.style = Paint.Style.FILL
-            canvas.drawCircle(0f, -119f, if (compact) 10f else 5.5f, ink)
-            canvas.restore()
         }
         ink.style = Paint.Style.FILL
         ink.color = 0xff070d0c.toInt()
@@ -149,16 +149,15 @@ internal class BauhausDial {
     }
 
     private fun hand(canvas: Canvas, angle: Float, length: Float, halfWidth: Float, color: Int) {
-        canvas.save()
-        canvas.rotate(angle)
-        // Rounded corners retain a constant dark gap where the two hands cross.
-        val corner = halfWidth * .58f
-        val edge = halfWidth + 1.4f
-        ink.style = Paint.Style.FILL
-        ink.color = 0xff040807.toInt()
-        canvas.drawRoundRect(-edge, -length - 1.4f, edge, 3f, corner + 1.4f, corner + 1.4f, ink)
-        ink.color = color
-        canvas.drawRoundRect(-halfWidth, -length, halfWidth, 1.6f, corner, corner, ink)
-        canvas.restore()
+        canvas.withRotation(angle) {
+            // Rounded corners retain a constant dark gap where the two hands cross.
+            val corner = halfWidth * .58f
+            val edge = halfWidth + 1.4f
+            ink.style = Paint.Style.FILL
+            ink.color = 0xff040807.toInt()
+            canvas.drawRoundRect(-edge, -length - 1.4f, edge, 3f, corner + 1.4f, corner + 1.4f, ink)
+            ink.color = color
+            canvas.drawRoundRect(-halfWidth, -length, halfWidth, 1.6f, corner, corner, ink)
+        }
     }
 }

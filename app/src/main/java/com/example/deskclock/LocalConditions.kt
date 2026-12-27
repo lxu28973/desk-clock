@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.edit
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -52,10 +53,13 @@ internal abstract class LocalConditions<T>(
     private var pending: Future<*>? = null
     private var failedAt = 0L
     private var retryFactor = 0L
+    private var retryOnReturn = false
     var powerSaving = false
     var active = false
         set(value) {
+            if (value == field) return
             field = value
+            retryOnReturn = value && retryFactor != 0L
             if (!value) cancelFetch()
         }
 
@@ -73,9 +77,11 @@ internal abstract class LocalConditions<T>(
         val now = System.currentTimeMillis()
         val fresh = cached && !needsRefresh(prefs) && now - prefs.getLong("fetched", 0) in 0L until interval
         val failed = retryFactor != 0L
-        // Opening details can recover from an outage sooner, without bypassing a fresh cache.
-        val retryDelay = minOf(if (manual) MANUAL_RETRY_MS else MAX_RETRY_MS, interval * retryFactor)
+        // Offer one early retry after returning from e.g. network settings. Keep the minimum
+        // delay even across repeated pauses, and leave the normal backoff intact on failure.
+        val retryDelay = minOf(if (manual || retryOnReturn) MANUAL_RETRY_MS else MAX_RETRY_MS, interval * retryFactor)
         if (active && !fresh && pending == null && SystemClock.elapsedRealtime() - failedAt >= retryDelay) {
+            retryOnReturn = false
             fetch(key, latitude, longitude)
         }
         if (!cached) return ConditionsText(context.getString(if (failed) unavailableText else loadingText))
@@ -116,10 +122,12 @@ internal abstract class LocalConditions<T>(
                     retryFactor = (retryFactor * 2).coerceIn(1L, MAX_RETRY_MS / NORMAL_MS)
                 } else {
                     retryFactor = 0
-                    val editor = prefs.edit()
-                    save(editor, result.first)
-                    editor.putString("place", key).putLong("observed", result.second)
-                        .putLong("fetched", System.currentTimeMillis()).apply()
+                    prefs.edit {
+                        save(this, result.first)
+                        putString("place", key)
+                        putLong("observed", result.second)
+                        putLong("fetched", System.currentTimeMillis())
+                    }
                 }
                 if (active) changed()
             }

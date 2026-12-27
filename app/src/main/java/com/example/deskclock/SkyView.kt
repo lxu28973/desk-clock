@@ -14,6 +14,8 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 import org.shredzone.commons.suncalc.SunPosition
 import org.shredzone.commons.suncalc.SunTimes
 import java.time.Duration
@@ -21,7 +23,7 @@ import java.time.ZonedDateTime
 import java.util.Date
 import kotlin.math.roundToInt
 
-class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
+class SkyView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private val dp = resources.displayMetrics.density
     private val iconSpace = 26 * dp
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -37,7 +39,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val core = context.getColor(R.color.sun_core)
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(0f, 0f, 15 * dp,
-            intArrayOf(0xEEFFE2A4.toInt(), context.getColor(R.color.sun_halo), 0x2EE89437, 0x00E48A24),
+            intArrayOf(0xEEFFE2A4.toInt(), 0x73E9B460, 0x2EE89437, 0x00E48A24),
             floatArrayOf(0f, .26f, .60f, 1f), Shader.TileMode.CLAMP)
     }
     private val sunlight = RadialGradient(-dp, -1.5f * dp, 6f * dp,
@@ -50,7 +52,12 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         floatArrayOf(0f, .095f, .905f, 1f), Shader.TileMode.CLAMP)
     private val pathInk = softened(ColorUtils.blendARGB(track, gold, .30f))
     private val horizonInk = softened(horizon)
+    private val lakePath = softened(0xffbca98e.toInt())
+    private val lakeHorizon = softened(0x99baa98e.toInt())
+    private val daylightInk = LinearGradient(0f, 0f, 0f, 1f,
+        0x46ffce83, 0x00ffce83, Shader.TileMode.CLAMP)
     private val curve = Path()
+    private val daylight = Path()
     private val scenery by lazy { Horizon() }
     var hasLandscape = false
         set(value) {
@@ -123,39 +130,40 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private fun drawEvent(canvas: Canvas, x: Float, mid: Float, rising: Boolean, size: Float, icon: Boolean) {
         val direction = if (rising) 1 else -1
         if (icon) {
-            canvas.save()
-            canvas.translate(x + direction * 9 * dp, mid)
-            canvas.scale(.83f * dp, .83f * dp)
-            paint.style = Paint.Style.FILL
-            paint.color = 0x1CEEC795
-            canvas.drawArc(-6f, -1f, 6f, 11f, 180f, 180f, true, paint)
-            paint.color = 0xffb7a080.toInt()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.35f
-            paint.strokeCap = Paint.Cap.ROUND
-            canvas.drawLine(-10f, 5f, 10f, 5f, paint)
-            paint.strokeWidth = 1f
-            canvas.drawLine(-6f, 8f, 6f, 8f, paint)
-            paint.strokeWidth = 1.35f
-            canvas.drawArc(-6f, -1f, 6f, 11f, 180f, 180f, false, paint)
-            canvas.drawLine(-9f, -2f, -7f, 0f, paint)
-            canvas.drawLine(9f, -2f, 7f, 0f, paint)
-            canvas.translate(0f, -7f)
-            canvas.scale(1f, direction.toFloat())
-            canvas.drawLine(0f, -3f, 0f, 3f, paint)
-            canvas.drawLine(-3f, 0f, 0f, -3f, paint)
-            canvas.drawLine(3f, 0f, 0f, -3f, paint)
-            canvas.restore()
+            canvas.withTranslation(x + direction * 9 * dp, mid) {
+                scale(.83f * dp, .83f * dp)
+                paint.style = Paint.Style.FILL
+                paint.color = 0x1CEEC795
+                drawArc(-6f, -1f, 6f, 11f, 180f, 180f, true, paint)
+                paint.color = if (hasLandscape) gold else 0xffb7a080.toInt()
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.35f
+                paint.strokeCap = Paint.Cap.ROUND
+                drawLine(-10f, 5f, 10f, 5f, paint)
+                paint.strokeWidth = 1f
+                drawLine(-6f, 8f, 6f, 8f, paint)
+                paint.strokeWidth = 1.35f
+                drawArc(-6f, -1f, 6f, 11f, 180f, 180f, false, paint)
+                drawLine(-9f, -2f, -7f, 0f, paint)
+                drawLine(9f, -2f, 7f, 0f, paint)
+                translate(0f, -7f)
+                scale(1f, direction.toFloat())
+                drawLine(0f, -3f, 0f, 3f, paint)
+                drawLine(-3f, 0f, 0f, -3f, paint)
+                drawLine(3f, 0f, 0f, -3f, paint)
+            }
         }
         val start = if (icon) x + direction * iconSpace else x
         paint.textAlign = if (rising) Paint.Align.LEFT else Paint.Align.RIGHT
         paint.style = Paint.Style.FILL
-        paint.color = secondary
+        if (hasLandscape) paint.setShadowLayer(1.7f * dp, 0f, .6f * dp, 0xdd000000.toInt())
+        paint.color = if (hasLandscape) 0xffd2c7b7.toInt() else secondary
         paint.textSize = size * 0.72f
         canvas.drawText(if (rising) riseLabel else setLabel, start, mid - size * 0.27f, paint)
         paint.color = 0xffe1dcd2.toInt()
         paint.textSize = size
         canvas.drawText(if (rising) riseTime else setTime, start, mid + size * 0.84f, paint)
+        if (hasLandscape) paint.clearShadowLayer()
     }
 
     // Only the marker and the illuminated portion move on a minute tick.
@@ -167,11 +175,21 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         edges.postTranslate(left, 0f)
         pathInk.setLocalMatrix(edges)
         horizonInk.setLocalMatrix(edges)
+        lakePath.setLocalMatrix(edges)
+        lakeHorizon.setLocalMatrix(edges)
+        edges.setScale(1f, amplitude)
+        edges.postTranslate(0f, mid - amplitude)
+        daylightInk.setLocalMatrix(edges)
         curve.rewind()
         curve.moveTo(left, mid - amplitude * altitudes.first() / 90f)
         for (i in 1..altitudes.lastIndex) {
             curve.lineTo(left + span * i / altitudes.lastIndex, mid - amplitude * altitudes[i] / 90f)
         }
+        // Close on the horizon, including days when the sun is already up at midnight.
+        daylight.set(curve)
+        daylight.lineTo(left + span, mid)
+        daylight.lineTo(left, mid)
+        daylight.close()
         for (hour in 1..23) {
             val x = left + span * hour / 24f
             val h = (if (hour % 6 == 0) 3f else 1.4f) * dp
@@ -206,6 +224,7 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         if (span < 56 * dp) return
         val left = paddingLeft + inset
         val amplitude = (height - paddingTop - paddingBottom) / 2f - 8 * dp
+        if (amplitude <= 0f) return
         fun x(fraction: Float) = left + span * fraction
         fun y(angle: Float) = mid - amplitude * angle / 90f
 
@@ -217,8 +236,14 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
             // The moon is a phase icon, separate from the solar altitude marker.
             moon.draw(canvas, x(moonX), mid - amplitude * .77f, minOf(6.8f * dp, span * .068f))
         }
-        paint.strokeWidth = 0.6f * dp
-        paint.shader = horizonInk
+        if (hasLandscape && !powerSaving) {
+            canvas.withClip(left, 0f, x(progress), mid) {
+                paint.shader = daylightInk
+                drawPath(daylight, paint)
+            }
+        }
+        paint.strokeWidth = (if (hasLandscape) .8f else .6f) * dp
+        paint.shader = if (hasLandscape) lakeHorizon else horizonInk
         canvas.drawLine(left, mid, left + span, mid, paint)
         if (span >= 200 * dp) canvas.drawLines(ticks, paint)
         paint.shader = null
@@ -226,42 +251,44 @@ class SkyView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         paint.color = 0x82000000.toInt()
         paint.strokeWidth = 2.4f * dp
         canvas.drawPath(curve, paint)
-        paint.shader = pathInk
+        paint.shader = if (hasLandscape) lakePath else pathInk
         paint.alpha = 255
-        paint.strokeWidth = 1f * dp
+        paint.strokeWidth = (if (hasLandscape) 1.15f else 1f) * dp
         canvas.drawPath(curve, paint)
         // 地平线上方只点亮已经过的白昼，圆点标记当前太阳位置。
-        canvas.save()
-        canvas.clipRect(left, 0f, x(progress), mid)
-        paint.shader = null
-        paint.color = gold
-        canvas.drawPath(curve, paint)
-        canvas.restore()
+        canvas.withClip(left, 0f, x(progress), mid) {
+            paint.shader = null
+            paint.color = gold
+            drawPath(curve, paint)
+        }
         paint.style = Paint.Style.FILL
         fun marker(fraction: Float) {
             paint.color = 0xAA110D07.toInt()
-            canvas.drawCircle(x(fraction), mid, 2.7f * dp, paint)
+            canvas.drawCircle(x(fraction), mid, (if (hasLandscape) 3.4f else 2.7f) * dp, paint)
             paint.color = if (fraction <= progress) gold else secondary
-            canvas.drawCircle(x(fraction), mid, 1.8f * dp, paint)
+            canvas.drawCircle(x(fraction), mid, (if (hasLandscape) 2.3f else 1.8f) * dp, paint)
+            if (hasLandscape && fraction > progress) {
+                paint.color = 0xff201b19.toInt()
+                canvas.drawCircle(x(fraction), mid, 1.15f * dp, paint)
+            }
         }
         riseProgress?.let { marker(it) }
         setProgress?.let { marker(it) }
-        canvas.save()
-        canvas.translate(x(progress), y(altitude))
-        val light = smooth(-1.2f, 1.2f, altitude)
-        if (!powerSaving && light > 0f) {
-            halo.alpha = (255 * light).toInt()
-            canvas.drawCircle(0f, 0f, 15 * dp, halo)
+        canvas.withTranslation(x(progress), y(altitude)) {
+            val light = smooth(-1.2f, 1.2f, altitude)
+            if (!powerSaving && light > 0f) {
+                halo.alpha = (255 * light).toInt()
+                drawCircle(0f, 0f, 15 * dp, halo)
+            }
+            paint.color = gold
+            drawCircle(0f, 0f, (3.2f + .8f * light) * dp, paint)
+            paint.color = android.graphics.Color.BLACK
+            drawCircle(0f, 0f, 1.7f * dp * (1f - light), paint)
+            paint.shader = sunlight
+            paint.alpha = (255 * light).toInt()
+            drawCircle(0f, 0f, 4f * dp, paint)
+            paint.alpha = 255
+            paint.shader = null
         }
-        paint.color = gold
-        canvas.drawCircle(0f, 0f, (3.2f + .8f * light) * dp, paint)
-        paint.color = android.graphics.Color.BLACK
-        canvas.drawCircle(0f, 0f, 1.7f * dp * (1f - light), paint)
-        paint.shader = sunlight
-        paint.alpha = (255 * light).toInt()
-        canvas.drawCircle(0f, 0f, 4f * dp, paint)
-        paint.alpha = 255
-        paint.shader = null
-        canvas.restore()
     }
 }

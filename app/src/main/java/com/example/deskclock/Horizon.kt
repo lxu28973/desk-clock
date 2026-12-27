@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.withScale
+import androidx.core.graphics.withTranslation
 import kotlin.math.abs
 import kotlin.random.Random
 
@@ -109,70 +111,65 @@ internal class Horizon {
     fun draw(canvas: Canvas, left: Float, mid: Float, span: Float, halfHeight: Float,
              daylight: Boolean, source: Float, dp: Float) {
         if (halfHeight < 1f) return
-        canvas.save()
-        canvas.translate(left, mid)
-        canvas.clipRect(0f, -halfHeight, span, halfHeight)
-        if (!daylight) {
-            val count = (span / (9f * dp)).toInt().coerceIn(0, stars.size / 2)
-            repeat(count) { index ->
-                val x = stars[2 * index] * .94f + .03f
-                val y = stars[2 * index + 1] * .53f + .41f
-                ink.color = if (index % 4 == 0) 0xCAFFE7BD.toInt() else 0x80FFEFD1.toInt()
-                canvas.drawCircle(x * span, -y * halfHeight, (if (index % 4 == 0) .67f else .4f) * dp, ink)
+        canvas.withTranslation(left, mid) {
+            clipRect(0f, -halfHeight, span, halfHeight)
+            if (!daylight) {
+                val count = (span / (9f * dp)).toInt().coerceIn(0, stars.size / 2)
+                repeat(count) { index ->
+                    val x = stars[2 * index] * .94f + .03f
+                    val y = stars[2 * index + 1] * .53f + .41f
+                    ink.color = if (index % 4 == 0) 0xCAFFE7BD.toInt() else 0x80FFEFD1.toInt()
+                    drawCircle(x * span, -y * halfHeight, (if (index % 4 == 0) .67f else .4f) * dp, ink)
+                }
+                for (i in 0..2) {
+                    val x = .28f + .22f * i
+                    if (abs(x - source) * span < 14 * dp) continue
+                    withTranslation(x * span, -(if (i == 1) .45f else .86f) * halfHeight) {
+                        scale(.18f * dp, .18f * dp)
+                        ink.color = 0xD0FFE0A0.toInt()
+                        drawPath(glint, ink)
+                    }
+                }
             }
-            for (i in 0..2) {
-                val x = .28f + .22f * i
-                if (abs(x - source) * span < 14 * dp) continue
-                canvas.save()
-                canvas.translate(x * span, -(if (i == 1) .45f else .86f) * halfHeight)
-                canvas.scale(.18f * dp, .18f * dp)
-                ink.color = 0xD0FFE0A0.toInt()
-                canvas.drawPath(glint, ink)
-                canvas.restore()
+            scale(span / 1000f, halfHeight / 100f)
+            ink.shader = if (daylight) sky else night
+            ink.alpha = 255
+            drawRect(0f, -100f, 1000f, 100f, ink)
+            withTranslation(1000f * source, -7f) {
+                scale(if (daylight) 218f else 158f, 93f)
+                ink.shader = if (daylight) sunlight else moonlight
+                drawCircle(0f, 0f, 1f, ink)
             }
-        }
-        canvas.scale(span / 1000f, halfHeight / 100f)
-        ink.shader = if (daylight) sky else night
-        ink.alpha = 255
-        canvas.drawRect(0f, -100f, 1000f, 100f, ink)
-        canvas.save()
-        canvas.translate(1000f * source, -7f)
-        canvas.scale(if (daylight) 218f else 158f, 93f)
-        ink.shader = if (daylight) sunlight else moonlight
-        canvas.drawCircle(0f, 0f, 1f, ink)
-        canvas.restore()
-        ink.shader = null
-        // A compressed reflection anchors the mountains to the distant shore.
-        canvas.save()
-        canvas.scale(1f, -.36f)
-        ink.color = if (daylight) 0x18D5B789 else 0x1398B3CA
-        canvas.drawPath(ranges[0].silhouette, ink)
-        ink.color = 0x4C000000
-        canvas.drawPath(ranges[1].silhouette, ink)
-        canvas.restore()
-        for (i in ranges.indices) {
-            val range = ranges[i]
-            ink.color = if (daylight) range.day else range.night
-            canvas.drawPath(range.silhouette, ink)
-            if (i != ranges.lastIndex) {
-                ink.color = if (daylight) 0x2FD2B286 else 0x34D3C6A1
-                canvas.drawPath(range.facets, ink)
+            ink.shader = null
+            // A compressed reflection anchors the mountains to the distant shore.
+            withScale(1f, -.36f) {
+                ink.color = if (daylight) 0x18D5B789 else 0x1398B3CA
+                drawPath(ranges[0].silhouette, ink)
+                ink.color = 0x4C000000
+                drawPath(ranges[1].silhouette, ink)
             }
+            for (i in ranges.indices) {
+                val range = ranges[i]
+                ink.color = if (daylight) range.day else range.night
+                drawPath(range.silhouette, ink)
+                if (i != ranges.lastIndex) {
+                    ink.color = if (daylight) 0x2FD2B286 else 0x34D3C6A1
+                    drawPath(range.facets, ink)
+                }
+            }
+            withTranslation(1000f * source, 0f) {
+                val spread = (span * .10f).coerceIn(22f * dp, 44f * dp)
+                scale(spread * 10 / span, 1f)
+                ink.color = if (daylight) 0xFFFFCF75.toInt() else 0xFFFFE7B0.toInt()
+                for (i in ripples.indices) {
+                    ink.alpha = (if (daylight) 96 else 68) shr i
+                    drawPath(ripples[i], ink)
+                }
+            }
+            ink.shader = fade
+            ink.alpha = 255
+            drawRect(0f, -100f, 1000f, 100f, ink)
+            ink.shader = null
         }
-        canvas.save()
-        canvas.translate(1000f * source, 0f)
-        val spread = (span * .10f).coerceIn(22f * dp, 44f * dp)
-        canvas.scale(spread * 10 / span, 1f)
-        ink.color = if (daylight) 0xFFFFCF75.toInt() else 0xFFFFE7B0.toInt()
-        for (i in ripples.indices) {
-            ink.alpha = (if (daylight) 96 else 68) shr i
-            canvas.drawPath(ripples[i], ink)
-        }
-        canvas.restore()
-        ink.shader = fade
-        ink.alpha = 255
-        canvas.drawRect(0f, -100f, 1000f, 100f, ink)
-        ink.shader = null
-        canvas.restore()
     }
 }

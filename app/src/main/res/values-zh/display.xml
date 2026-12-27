@@ -46,6 +46,6 @@
     <string name="scene_disabled">暂时隐藏</string>
     <string name="scene_place">设置地点后使用</string>
     <string name="scene_preview_label">光影预览</string>
-    <string name="scene_change">已切换至%1$s表盘</string>
+    <string name="scene_change">%1$s表盘</string>
     <string name="scene_at">%1$s，预览</string>
 </resources>

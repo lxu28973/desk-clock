@@ -8,7 +8,10 @@ import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.text.style.ReplacementSpan
 import android.widget.TextView
+import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.withTranslation
 import androidx.core.text.color
 import androidx.core.text.scale
 import kotlin.math.ceil
@@ -22,12 +25,11 @@ internal class MetricIconSpan private constructor(pathData: String) : Replacemen
 
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int,
                       y: Int, bottom: Int, paint: Paint) {
-        val scale = paint.textSize / 24f
-        canvas.save()
-        canvas.translate(x, y + (paint.ascent() + paint.descent()) / 2 - 12 * scale)
-        canvas.scale(scale, scale)
-        canvas.drawPath(shape, ink)
-        canvas.restore()
+        val unit = paint.textSize / 24f
+        canvas.withTranslation(x, y + (paint.ascent() + paint.descent()) / 2 - 12 * unit) {
+            scale(unit, unit)
+            drawPath(shape, ink)
+        }
     }
 
     companion object {
@@ -49,15 +51,48 @@ internal class MetricIconSpan private constructor(pathData: String) : Replacemen
     }
 }
 
+/** Observation times can change without changing any of the readings on the clock. */
+internal class WeatherBar(private val label: TextView) {
+    private data class Content(
+        val headline: String, val apparent: String?, val icon: WeatherIcon?,
+        val wind: String?, val uv: String?, val air: String,
+        val daylight: Boolean, val wide: Boolean, val powerSaving: Boolean,
+        val width: Int, val textSize: Float
+    )
+    private var shown: Content? = null
+
+    fun message(@StringRes id: Int) {
+        shown = null
+        val message = label.context.getString(id)
+        if (label.text != message) label.text = message
+    }
+
+    fun show(forecast: ConditionsText, air: ConditionsText, daylight: Boolean, wide: Boolean, powerSaving: Boolean) {
+        val next = Content(forecast.headline, forecast.apparent, forecast.icon, forecast.wind, forecast.uv,
+            air.headline, daylight, wide, powerSaving, label.width, label.textSize)
+        if (next == shown) return
+        shown = next
+        label.showConditions(forecast, air, daylight, wide, powerSaving)
+    }
+}
+
+// Match the localized digits and decimal separator, leaving labels, units and cache notices muted.
+private val metricNumber = Regex("""[+−-]?\p{Nd}+(?:[.,٫]\p{Nd}+)?""")
+
 /** Keep one line on wide screens. Drop optional ornaments before wrapping readings. */
-internal fun TextView.showConditions(forecast: ConditionsText, air: ConditionsText,
-                                     daylight: Boolean, wide: Boolean) {
+private fun TextView.showConditions(forecast: ConditionsText, air: ConditionsText,
+                                    daylight: Boolean, wide: Boolean, powerSaving: Boolean) {
     fun fits(label: CharSequence) = width > 0 && Layout.getDesiredWidth(label, paint) <= width
     val primary = SpannableStringBuilder()
     forecast.icon?.let {
         primary.append("\u00a0", WeatherIconSpan(context, it, daylight), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
-    primary.color(context.getColor(R.color.time)) { scale(1.13f) { append(forecast.headline) } }
+    val cached = context.getString(R.string.short_cached, "")
+    val headline = forecast.headline.removeSuffix(cached)
+    primary.scale(1.13f) {
+        color(context.getColor(R.color.time)) { append(headline) }
+        if (headline != forecast.headline) append(cached)
+    }
     forecast.apparent?.let {
         val start = primary.indexOf(it)
         if (start >= 0) primary.setSpan(ForegroundColorSpan(context.getColor(R.color.accent)),
@@ -92,6 +127,14 @@ internal fun TextView.showConditions(forecast: ConditionsText, air: ConditionsTe
                 forecast.metrics.isEmpty() -> row.append(air.headline)
                 else -> row.append(forecast.metrics.joinToString("  ·  ")).append("\n").append(air.headline)
             }
+        }
+    }
+    // Style the final line breaks, including the narrow layout without icons.
+    if (!powerSaving) {
+        val warm = ColorUtils.blendARGB(context.getColor(R.color.secondary), context.getColor(R.color.time), .5f)
+        for (number in metricNumber.findAll(row, primary.length)) {
+            row.setSpan(ForegroundColorSpan(warm), number.range.first, number.range.last + 1,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
     text = row

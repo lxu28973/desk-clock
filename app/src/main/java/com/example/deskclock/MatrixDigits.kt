@@ -5,6 +5,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.withTranslation
 
 /** Eleven by seventeen emitters per figure. Each digit is submitted in a single batch. */
 internal class MatrixDigits {
@@ -41,34 +42,32 @@ internal class MatrixDigits {
         }
         val left = (width - w * pitch) * .5f
         val top = (height - h * pitch) * .5f
-        canvas.save()
-        canvas.translate(left, top)
-        canvas.scale(pitch, pitch)
-        group(canvas, hours, if (portrait) (PAIR - hourWidth) * .5f else 0f, 0f, 1f, diameter)
-        if (portrait) {
-            group(canvas, minutes, 0f, 20f, 1f, diameter)
-        } else {
-            points.color = CORAL
-            canvas.save()
-            canvas.translate(hourWidth + 3f, 0f)
-            canvas.drawPoints(SEPARATOR, points)
-            canvas.restore()
-            group(canvas, minutes, hourWidth + 6f, 0f, 1f, diameter)
-        }
-
         val cx = if (portrait) 12f else main + 8f
-        if (secondsOn) {
-            val y = if (portrait) 39.5f else if (periodOn) 7.6f else 5.1f
-            val x = if (portrait && periodOn) cx + 4.5f else cx
-            val size = if (portrait) .36f else .4f
-            group(canvas, seconds, x - PAIR * size * .5f, y, size, if (compact) 1f else .87f)
-            if (portrait && !periodOn) {
+        canvas.withTranslation(left, top) {
+            canvas.scale(pitch, pitch)
+            group(canvas, hours, if (portrait) (PAIR - hourWidth) * .5f else 0f, 0f, 1f, diameter)
+            if (portrait) {
+                group(canvas, minutes, 0f, 20f, 1f, diameter)
+            } else {
                 points.color = CORAL
-                points.strokeWidth = .58f
-                canvas.drawPoints(FLANKS, points)
+                canvas.withTranslation(hourWidth + 3f, 0f) {
+                    canvas.drawPoints(SEPARATOR, points)
+                }
+                group(canvas, minutes, hourWidth + 6f, 0f, 1f, diameter)
+            }
+
+            if (secondsOn) {
+                val y = if (portrait) 39.5f else if (periodOn) 7.6f else 5.1f
+                val x = if (portrait && periodOn) cx + 4.5f else cx
+                val size = if (portrait) .36f else .4f
+                group(canvas, seconds, x - PAIR * size * .5f, y, size, if (compact) 1f else .87f)
+                if (portrait && !periodOn) {
+                    points.color = CORAL
+                    points.strokeWidth = .58f
+                    canvas.drawPoints(FLANKS, points)
+                }
             }
         }
-        canvas.restore()
 
         // Lay out text at its final size. At a three-pixel em Android rounds the
         // glyph advances before scaling and the two characters can overlap.
@@ -83,18 +82,17 @@ internal class MatrixDigits {
     }
 
     private fun group(canvas: Canvas, value: String, x: Float, y: Float, scale: Float, diameter: Float) {
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(scale, scale)
-        points.strokeWidth = diameter
-        points.color = if (scale == 1f) 0xffffffff.toInt() else 0xffa2d2eb.toInt()
-        if (scale == 1f) points.shader = ice
-        for (i in value.indices) {
-            canvas.drawPoints(DIGITS[value[i].digitToIntOrNull() ?: 0], points)
-            canvas.translate(13f, 0f)
+        canvas.withTranslation(x, y) {
+            canvas.scale(scale, scale)
+            points.strokeWidth = diameter
+            points.color = if (scale == 1f) 0xffffffff.toInt() else 0xffa2d2eb.toInt()
+            if (scale == 1f) points.shader = ice
+            for (i in value.indices) {
+                canvas.drawPoints(DIGITS[value[i].digitToIntOrNull() ?: 0], points)
+                canvas.translate(13f, 0f)
+            }
+            points.shader = null
         }
-        points.shader = null
-        canvas.restore()
     }
 
     private companion object {

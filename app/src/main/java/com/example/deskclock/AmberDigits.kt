@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.graphics.withTranslation
 
 /** Rounded light tubes, split at the corners and at the waist on a 100 × 180 grid. */
 internal class AmberDigits {
@@ -48,20 +49,19 @@ internal class AmberDigits {
                       protect: Boolean, trimLeading: Boolean = false) {
         val small = size < 1f
         tube.strokeWidth = if (protect) 7.25f else if (small) 12f else 11f
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(size, size)
-        for (i in value.indices) {
-            val number = value[i].digitToIntOrNull() ?: 0
-            if (!protect && !small && !(trimLeading && i == 0)) {
-                tube.color = 0xff130f09.toInt()
-                canvas.drawPath(unlit, tube)
+        canvas.withTranslation(x, y) {
+            canvas.scale(size, size)
+            for (i in value.indices) {
+                val number = value[i].digitToIntOrNull() ?: 0
+                if (!protect && !small && !(trimLeading && i == 0)) {
+                    tube.color = 0xff130f09.toInt()
+                    canvas.drawPath(unlit, tube)
+                }
+                tube.color = if (small) 0xffce9e66.toInt() else 0xfff5ba72.toInt()
+                canvas.drawPath(numerals[number], tube)
+                canvas.translate(118f, 0f)
             }
-            tube.color = if (small) 0xffce9e66.toInt() else 0xfff5ba72.toInt()
-            canvas.drawPath(numerals[number], tube)
-            canvas.translate(118f, 0f)
         }
-        canvas.restore()
     }
 
     private fun label(canvas: Canvas, period: String, cx: Float, cy: Float, maxWidth: Float) {
@@ -85,39 +85,38 @@ internal class AmberDigits {
         val h = if (portrait) 388 + extraHeight else 180f
         // Keep figure height stable as the hour changes.
         val scale = minOf(width / (w + 21 + if (portrait) 0f else trim), height / (h + 16))
-        canvas.save()
-        canvas.translate((width - w * scale) * .5f, (height - h * scale) * .5f)
-        canvas.scale(scale, scale)
-        val hourX = if (portrait) (218f - hourWidth) * .5f else 0f
-        group(canvas, hours, hourX - trim, 0f, 1f, protectedMode, trimLeading = trim > 0f)
-        if (portrait) {
-            group(canvas, minutes, 0f, 208f, 1f, protectedMode)
-        } else {
-            ink.color = 0xffebaf66.toInt()
-            val dot = if (protectedMode) 3.5f else 5.75f
-            canvas.drawCircle(hourWidth + 28f, 52f, dot, ink)
-            canvas.drawCircle(hourWidth + 28f, 128f, dot, ink)
-            group(canvas, minutes, hourWidth + 56f, 0f, 1f, protectedMode)
-        }
-        val cx = if (portrait) 109f else w - 42f
-        if (hasSeconds) {
-            val cy = if (portrait) 441f else if (hasPeriod) 105f else 86f
-            group(canvas, seconds, cx - 39.24f, cy - 32.4f, .36f, false)
-            if (!portrait) {
-                // One index per five seconds, updated on the existing clock tick.
-                val second = seconds.toIntOrNull() ?: 0
-                for (i in 0..11) {
-                    ink.color = if (i * 5 <= second) 0xffce9e66.toInt() else 0xff382f22.toInt()
-                    val x = cx - 33f + i * 6f
-                    canvas.drawCircle(x, cy + 42f, 1.1f, ink)
+        canvas.withTranslation((width - w * scale) * .5f, (height - h * scale) * .5f) {
+            canvas.scale(scale, scale)
+            val hourX = if (portrait) (218f - hourWidth) * .5f else 0f
+            group(canvas, hours, hourX - trim, 0f, 1f, protectedMode, trimLeading = trim > 0f)
+            if (portrait) {
+                group(canvas, minutes, 0f, 208f, 1f, protectedMode)
+            } else {
+                ink.color = 0xffebaf66.toInt()
+                val dot = if (protectedMode) 3.5f else 5.75f
+                canvas.drawCircle(hourWidth + 28f, 52f, dot, ink)
+                canvas.drawCircle(hourWidth + 28f, 128f, dot, ink)
+                group(canvas, minutes, hourWidth + 56f, 0f, 1f, protectedMode)
+            }
+            val cx = if (portrait) 109f else w - 42f
+            if (hasSeconds) {
+                val cy = if (portrait) 441f else if (hasPeriod) 105f else 86f
+                group(canvas, seconds, cx - 39.24f, cy - 32.4f, .36f, false)
+                if (!portrait) {
+                    // One index per five seconds, updated on the existing clock tick.
+                    val second = seconds.toIntOrNull() ?: 0
+                    for (i in 0..11) {
+                        ink.color = if (i * 5 <= second) 0xffce9e66.toInt() else 0xff382f22.toInt()
+                        val x = cx - 33f + i * 6f
+                        canvas.drawCircle(x, cy + 42f, 1.1f, ink)
+                    }
                 }
             }
+            if (hasPeriod) {
+                val x = if (portrait && hasSeconds) 31f else cx
+                val y = if (portrait) h - 27f else if (hasSeconds) 44f else 90f
+                label(canvas, period, x, y, if (portrait && hasSeconds) 56f else 84f)
+            }
         }
-        if (hasPeriod) {
-            val x = if (portrait && hasSeconds) 31f else cx
-            val y = if (portrait) h - 27f else if (hasSeconds) 44f else 90f
-            label(canvas, period, x, y, if (portrait && hasSeconds) 56f else 84f)
-        }
-        canvas.restore()
     }
 }

@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -55,11 +57,10 @@ internal class LakeLight(resources: Resources) {
         if (strength < .002f) return
         ink.shader = shader
         ink.alpha = (255f * strength).toInt().coerceIn(0, 255)
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(rx, ry)
-        canvas.drawCircle(0f, 0f, 1f, ink)
-        canvas.restore()
+        canvas.withTranslation(x, y) {
+            scale(rx, ry)
+            drawCircle(0f, 0f, 1f, ink)
+        }
         ink.shader = null
     }
 
@@ -103,29 +104,28 @@ internal class LakeLight(resources: Resources) {
         wash(canvas, blue, mx, my, 163f * u, 163f * u, moonlight * (.24f + .69f * sky.moonFraction))
 
         if (sun > 0f || moonlight > 0f) {
-            canvas.save()
-            canvas.clipPath(ridge)
-            if (sun > 0f) {
-                val radius = u * (16f + 5f * warmth)
-                ink.color = ColorUtils.blendARGB(0xfffff9e5.toInt(), 0xffffdf89.toInt(), warmth)
-                ink.alpha = (255 * sun).toInt()
-                canvas.drawCircle(sx, sy, radius, ink)
-                ink.color = 0xfffff9e6.toInt()
-                ink.alpha = (186 * sun).toInt()
-                canvas.drawCircle(sx, sy, radius * .93f, ink)
+            canvas.withClip(ridge) {
+                if (sun > 0f) {
+                    val radius = u * (16f + 5f * warmth)
+                    ink.color = ColorUtils.blendARGB(0xfffff9e5.toInt(), 0xffffdf89.toInt(), warmth)
+                    ink.alpha = (255 * sun).toInt()
+                    drawCircle(sx, sy, radius, ink)
+                    ink.color = 0xfffff9e6.toInt()
+                    ink.alpha = (186 * sun).toInt()
+                    drawCircle(sx, sy, radius * .93f, ink)
+                }
+                if (moonlight > 0f) {
+                    val radius = u * (22f + 4f * (1f - smooth(0f, 24f, moonHeight)))
+                    val box = radius * 1.4f
+                    val save = saveLayerAlpha(mx - box, my - box, mx + box, my + box, (255 * moonlight).toInt())
+                    translate(mx, my)
+                    rotate(sky.moonTilt)
+                    scale(radius / 48f, radius / 48f)
+                    moon.illuminate(sky.moonFraction)
+                    moon.drawInSky(canvas, 48f, 1f - sky.daylight)
+                    restoreToCount(save)
+                }
             }
-            if (moonlight > 0f) {
-                val radius = u * (22f + 4f * (1f - smooth(0f, 24f, moonHeight)))
-                val box = radius * 1.4f
-                val save = canvas.saveLayerAlpha(mx - box, my - box, mx + box, my + box, (255 * moonlight).toInt())
-                canvas.translate(mx, my)
-                canvas.rotate(sky.moonTilt)
-                canvas.scale(radius / 48f, radius / 48f)
-                moon.illuminate(sky.moonFraction)
-                moon.drawInSky(canvas, 48f, 1f - sky.daylight)
-                canvas.restoreToCount(save)
-            }
-            canvas.restore()
         }
         haze(canvas, lake[WeatherIcon.FOG], sky.daylight, t)
 

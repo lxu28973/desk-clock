@@ -9,6 +9,9 @@ import android.view.View;
 import android.widget.TextView;
 import android.widget.CompoundButton;
 
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
@@ -164,8 +167,15 @@ public class ClockControlsTest {
             click(settings, R.id.power_saving);
             for (var face : ClockFace.values()) {
                 click(settings, face.getId());
+                assertEquals(app.getString(R.string.scene_change, app.getString(face.getLabel())),
+                    ViewCompat.getStateDescription(activity.findViewById(R.id.root)).toString());
                 for (var tile : ClockFace.values()) {
-                    assertEquals(tile == face, settings.findViewById(tile.getId()).isSelected());
+                    View choice = settings.findViewById(tile.getId());
+                    assertEquals(tile == face, choice.isSelected());
+                    var node = AccessibilityNodeInfoCompat.wrap(choice.createAccessibilityNodeInfo());
+                    assertTrue(node.isCheckable());
+                    assertEquals(tile == face ? AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
+                        : AccessibilityNodeInfoCompat.CHECKED_STATE_FALSE, node.getChecked());
                 }
                 assertEquals(face, new DisplayOptions(prefs).getFace());
                 assertEquals(60_000L, new DisplayOptions(prefs).getTickMillis());

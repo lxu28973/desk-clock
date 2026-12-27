@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.withTranslation
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.core.text.scale
@@ -214,11 +215,10 @@ private class MoonPortrait(context: Context, private val moon: CelestialMoon) : 
         val y = height * .5f
         moon.draw(canvas, x, y, r)
         fun sparkle(u: Float, v: Float, size: Float) {
-            canvas.save()
-            canvas.translate(x + u * r, y + v * r)
-            canvas.scale(size * r / 100, size * r / 100)
-            canvas.drawPath(glint, star)
-            canvas.restore()
+            canvas.withTranslation(x + u * r, y + v * r) {
+                scale(size * r / 100, size * r / 100)
+                drawPath(glint, star)
+            }
         }
         sparkle(.99f, -.85f, .115f)
         sparkle(-1.08f, .73f, .09f)

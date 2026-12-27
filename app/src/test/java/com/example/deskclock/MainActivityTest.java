@@ -4,6 +4,9 @@ import android.Manifest;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Looper;
 import android.provider.Settings;
@@ -63,10 +66,34 @@ public class MainActivityTest {
         }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "mdpi")
+    public void daylightFillFollowsTimeAndNeverSpillsBelowTheHorizon() {
+        SkyView sky = new SkyView(RuntimeEnvironment.getApplication(), null);
+        sky.setHasLandscape(true);
+        sky.layout(0, 0, 740, 72);
+        Bitmap image = Bitmap.createBitmap(740, 72, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        var noon = ZonedDateTime.of(2026, 9, 25, 12, 0, 0, 0, ZoneId.of("Asia/Shanghai"));
+        sky.update(noon, 31.23, 121.47);
+        sky.draw(canvas);
+        // Sample inside the solar arc, clear of the ticks, curve and moving sun.
+        assertTrue(Color.alpha(image.getPixel(330, 29)) > 0);
+        assertEquals(0, Color.alpha(image.getPixel(410, 29)));
+        assertEquals(0, Color.alpha(image.getPixel(330, 43)));
+        image.eraseColor(Color.TRANSPARENT);
+        sky.update(noon.plusHours(4), 31.23, 121.47);
+        sky.draw(canvas);
+        assertTrue(Color.alpha(image.getPixel(410, 29)) > 0);
+        sky.setPowerSaving(true);
+        image.eraseColor(Color.TRANSPARENT);
+        sky.draw(canvas);
+        assertEquals(0, Color.alpha(image.getPixel(410, 29)));
+    }
+
     @Test @Config(qualifiers = "en-rUS")
     public void sunLabelsFollowTimeFormatChangesOnTheSameDay() {
         Context app = RuntimeEnvironment.getApplication();
-        SkyView sky = new SkyView(app, Robolectric.buildAttributeSet().build());
+        SkyView sky = new SkyView(app, null);
         var now = ZonedDateTime.of(2026, 5, 21, 16, 48, 0, 0, ZoneId.systemDefault());
         Settings.System.putString(app.getContentResolver(), Settings.System.TIME_12_24, "24");
         sky.update(now, 31.23, 121.47);
@@ -170,6 +197,12 @@ public class MainActivityTest {
             assertTrue(details.getText().toString().contains("Open-Meteo"));
             assertTrue(details.getText().toString().contains("29°C"));
             assertTrue(details.getText().toString().contains("美标 AQI 42"));
+            CharSequence original = details.getText();
+            controller.pause().resume();
+            assertSame(original, details.getText());
+            app.getSharedPreferences("weather", 0).edit().putLong("observed", now - 120_000L).apply();
+            controller.pause().resume();
+            assertNotEquals(original.toString(), details.getText().toString());
             dialog.dismiss();
         }
     }

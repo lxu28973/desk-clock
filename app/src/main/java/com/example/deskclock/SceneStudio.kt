@@ -22,10 +22,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
-import android.widget.RadioButton
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.core.view.isNotEmpty
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.text.NumberFormat
@@ -230,7 +230,9 @@ internal class SceneStudio(
         panel.add(LinearLayout(context).apply {
             isBaselineAligned = false
             fun item(view: View) {
-                addView(view, LayoutParams(0, dp(48), 1f).apply { if (childCount > 0) marginStart = dp(6) })
+                val params = LayoutParams(0, dp(48), 1f)
+                if (isNotEmpty()) params.marginStart = dp(6)
+                addView(view, params)
             }
             item(play)
             item(sunrise)
@@ -334,9 +336,7 @@ internal class SceneStudio(
         return object : LinearLayout(context) {
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                info.className = RadioButton::class.java.name
-                info.isCheckable = true
-                info.isChecked = isSelected
+                info.describeChoice(isSelected)
             }
         }.apply {
             id = viewId

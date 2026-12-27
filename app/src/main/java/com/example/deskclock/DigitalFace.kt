@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.graphics.withTranslation
 
 /** The full face and settings thumbnails use the same painters, without their own timers. */
 class DigitalFace @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
@@ -50,10 +51,9 @@ class DigitalFace @JvmOverloads constructor(context: Context, attrs: AttributeSe
             ClockFace.FLIP -> {
                 // Keep the portrait sky visible beside the upper leaf, even with seconds hidden.
                 val inset = if (hasLandscape && portrait) w * .075f else 0f
-                canvas.save()
-                canvas.translate(inset, 0f)
-                flip.draw(canvas, w - 2 * inset, h, hours, minutes, seconds, period, portrait, protectedMode)
-                canvas.restore()
+                canvas.withTranslation(inset, 0f) {
+                    flip.draw(canvas, w - 2 * inset, h, hours, minutes, seconds, period, portrait, protectedMode)
+                }
             }
             ClockFace.PEARL -> pearl.draw(canvas, w, h, hours, minutes, seconds, period, portrait, protectedMode)
             ClockFace.MATRIX -> matrixFace.draw(canvas, w, h, hours, minutes, seconds, period, portrait, protectedMode)

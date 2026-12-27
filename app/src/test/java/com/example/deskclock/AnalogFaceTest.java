@@ -5,13 +5,11 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
 import android.view.Gravity;
 import android.view.View;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -66,9 +64,14 @@ public class AnalogFaceTest {
             @Override public void drawPath(Path path, Paint paint) {
                 // Android 8 hardware rendering can cache a path at its unscaled size.
                 if (paint.getColor() == 0xffedf5fa || paint.getColor() == 0xffb8ccde) {
-                    RectF bounds = new RectF();
-                    path.computeBounds(bounds, true);
-                    assertTrue(bounds.height() >= 88);
+                    // The straight edges give exact vertices as (fraction, x, y) triples.
+                    float[] vertices = path.approximate(.25f);
+                    float top = Float.POSITIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
+                    for (int i = 2; i < vertices.length; i += 3) {
+                        top = Math.min(top, vertices[i]);
+                        bottom = Math.max(bottom, vertices[i]);
+                    }
+                    assertTrue(bottom - top >= 88);
                     fullLengthPaths++;
                 }
                 super.drawPath(path, paint);
@@ -87,8 +90,7 @@ public class AnalogFaceTest {
     }
 
     @Test public void secondsTrackLightsTheCurrentTickAndResetsAtTheMinute() {
-        SecondsView view = new SecondsView(RuntimeEnvironment.getApplication(),
-            Robolectric.buildAttributeSet().build());
+        SecondsView view = new SecondsView(RuntimeEnvironment.getApplication(), null);
         view.setLayoutParams(new android.view.ViewGroup.LayoutParams(320, 320));
         view.setGravity(Gravity.CENTER);
         int size = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY);

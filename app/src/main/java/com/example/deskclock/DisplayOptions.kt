@@ -1,6 +1,7 @@
 package com.example.deskclock
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.time.ZonedDateTime
 
 /** Minute-of-day boundaries in local device time. No alarms or background work. */
@@ -53,40 +54,50 @@ internal class DisplayOptions(private val prefs: SharedPreferences) {
         ?: if (prefs.getBoolean("analog", false)) ClockFace.ANALOG else ClockFace.DIGITAL
         set(value) {
             field = value
-            prefs.edit().putString("face", value.key).putBoolean("analog", value.analog).apply()
+            prefs.edit {
+                putString("face", value.key)
+                putBoolean("analog", value.analog)
+            }
         }
     val analog get() = face.analog
     var weatherBackground = prefs.getBoolean("weatherBackground", true)
-        set(value) { field = value; prefs.edit().putBoolean("weatherBackground", value).apply() }
+        set(value) { field = value; prefs.edit { putBoolean("weatherBackground", value) } }
     // A null selection follows the actual observation. A fixed scene changes only the artwork.
     var scenery = prefs.getString("scenery", null)?.let { saved -> WeatherIcon.entries.find { it.name == saved } }
-        set(value) { field = value; prefs.edit().putString("scenery", value?.name).apply() }
+        set(value) { field = value; prefs.edit { putString("scenery", value?.name) } }
     var sceneBrightness = prefs.getInt("sceneBrightness", 100).coerceIn(25, 100)
         set(value) {
-            field = value.coerceIn(25, 100)
-            prefs.edit().putInt("sceneBrightness", field).apply()
+            val brightness = value.coerceIn(25, 100)
+            field = brightness
+            prefs.edit { putInt("sceneBrightness", brightness) }
         }
 
     val showLandscape get() = weatherBackground && !powerSaving && !minimal
 
     var seconds = prefs.getBoolean("seconds", true)
-        set(value) { field = value; prefs.edit().putBoolean("seconds", value).apply() }
+        set(value) { field = value; prefs.edit { putBoolean("seconds", value) } }
     var powerSaving = prefs.getBoolean("powerSaving", false)
-        set(value) { field = value; prefs.edit().putBoolean("powerSaving", value).apply() }
+        set(value) { field = value; prefs.edit { putBoolean("powerSaving", value) } }
     val showSeconds get() = seconds && !powerSaving
     val tickMillis get() = if (showSeconds) 1_000L else 60_000L
     var minimal = prefs.getBoolean("minimal", false)
-        set(value) { field = value; prefs.edit().putBoolean("minimal", value).apply() }
+        set(value) { field = value; prefs.edit { putBoolean("minimal", value) } }
     var hours = NightHours(prefs.getInt("nightStart", 22 * 60), prefs.getInt("nightEnd", 7 * 60))
         set(value) {
             field = value
-            prefs.edit().putInt("nightStart", value.start).putInt("nightEnd", value.end)
-                .remove("overrideUntil").apply()
+            prefs.edit {
+                putInt("nightStart", value.start)
+                putInt("nightEnd", value.end)
+                remove("overrideUntil")
+            }
         }
     var automatic = prefs.getBoolean("automatic", false)
         set(value) {
             field = value
-            prefs.edit().putBoolean("automatic", value).remove("overrideUntil").apply()
+            prefs.edit {
+                putBoolean("automatic", value)
+                remove("overrideUntil")
+            }
         }
 
     fun dimmed(now: ZonedDateTime) = when {
@@ -98,9 +109,11 @@ internal class DisplayOptions(private val prefs: SharedPreferences) {
 
     fun toggle(now: ZonedDateTime) {
         val dim = !dimmed(now)
-        if (automatic) {
-            prefs.edit().putBoolean("overrideDim", dim)
-                .putLong("overrideUntil", hours.nextChange(now)).apply()
-        } else prefs.edit().putBoolean("dim", dim).apply()
+        prefs.edit {
+            if (automatic) {
+                putBoolean("overrideDim", dim)
+                putLong("overrideUntil", hours.nextChange(now))
+            } else putBoolean("dim", dim)
+        }
     }
 }

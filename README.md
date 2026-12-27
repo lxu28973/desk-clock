@@ -1,6 +1,6 @@
 # 桌面时钟（Desk Clock）
 
-为三星 Galaxy Note 9 设计的全屏桌钟，适用于 Android 8.0 及以上版本。九款表盘都能搭配山湖或纯黑背景，跟随手机的屏幕旋转设置、语言和 12/24 小时制。把手机横放时，请在系统里开启自动旋转。
+为三星 Galaxy Note 9 设计的全屏桌钟，适用于 Android 8.0 及以上版本。九款表盘都能搭配山湖或纯黑背景，跟随手机的屏幕旋转设置、语言和 12/24 小时制。把手机横放时，请在系统里开启自动旋转。分屏时，只要桌钟仍然可见，操作另一侧的应用也不会中断走时。
 
 **在时间上左右轻扫**就能换表盘。想先看看傍晚的雪景，可以长按时间，点「山湖光影」，选「雪」，再点「日落」。
 
@@ -79,7 +79,9 @@
 
 轻点顶部太阳轨迹，可查看下一次日出或日落倒计时、白昼时长、solar noon（太阳正午）和月亮升落时间。这些数据根据观测地点在手机上计算，按手机时区显示，断网也能查看。
 
-轨迹上的圆点每分钟移动一次，金色线段表示今天已经过的白昼。纯黑背景下，太阳轨迹旁的小幅山景随昼夜变化，白天的湖面倒影跟随太阳标记移动。显示全屏山湖、空间不足或开启「省电保护」时，小幅山景会隐藏。山湖中的月亮显示当前的 moon phase，亮面随观测地点和时刻转动。「星月」表盘的小窗保留便于辨认的南北半球视角。
+轨迹上的圆点每分钟移动一次，金色线段表示今天已经过的白昼。使用山湖背景时，线段下方会铺开一层淡金色。地平线上的空心圆标记还未到来的日出或日落，到时变为实心。
+
+纯黑背景下，太阳轨迹旁的小幅山景随昼夜变化，白天的湖面倒影跟随太阳标记移动。显示全屏山湖、空间不足或开启「省电保护」时，小幅山景会隐藏。山湖中的月亮显示当前的 moon phase，亮面随观测地点和时刻转动。「星月」表盘的小窗保留便于辨认的南北半球视角。
 
 ## 查看天气
 
@@ -100,7 +102,7 @@
 
 「当前实况」列出数据来源、观测时间和站点距离。天气和空气质量通常约每 5 分钟更新一次，开启「省电保护」后约每 15 分钟更新一次。「只显示时间」模式暂停查询。
 
-更新失败时，桌钟会标明同一地点的缓存数据。连续失败后，自动重试间隔逐步延长，最长 1 小时。距上次失败满 30 秒后，轻点底栏打开详情即可提前重试。
+更新失败时，桌钟会标明同一地点的缓存数据。连续失败后，自动重试间隔逐步延长，最长 1 小时。切回桌钟或轻点底栏打开详情时，可以提前重试一次，距上次失败至少间隔 30 秒。
 
 - **体感**取自 [Open-Meteo](https://open-meteo.com/en/docs) 的 `apparent_temperature`（体感温度）。Open-Meteo 根据当地气温、湿度、风和太阳辐射等因素估算，缺少读数时桌钟会隐藏这一项。天气现象和 UV 指数也来自该服务。查询时发送的经纬度保留两位小数。
 - 距[上海虹桥机场](https://aviationweather.gov/api/data/metar?ids=ZSSS&format=json) 50 公里以内时，**气温和风速**优先使用机场实测值。超出范围、观测超过两小时或无法取得数据时，使用 Open-Meteo 估算值。
@@ -124,10 +126,10 @@ Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/
 
 ## 本地编译
 
-使用 JDK（Java Development Kit，Java 开发工具包）17 和 Android SDK（Software Development Kit，软件开发工具包）的 API 35 平台执行测试并编译。
+安装 JDK（Java Development Kit，Java 开发工具包）17、Android SDK（Software Development Kit，软件开发工具包）的 API 37 平台和 Android SDK Build Tools（Android SDK 构建工具）36.0.0。首次执行以下命令时，会自动下载 Gradle 9.9.4、Kotlin 2.5.0 和 Android Gradle Plugin（Android Gradle 插件）9.5.3。`--warning-mode fail` 会让 Gradle 在发现弃用警告时将构建标记为失败。
 
 ```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug --warning-mode fail
 ```
 
 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
@@ -154,3 +156,5 @@ Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/
 | Android Package (APK) | 安卓安装包 | 可以直接在 Android 设备上安装的应用文件。 |
 | Java Development Kit (JDK) | Java 开发工具包 | 本项目用于运行构建工具和编译 Java 代码的开发工具。 |
 | Software Development Kit (SDK) | 软件开发工具包 | 本项目用来编译和打包 Android 应用的一组工具和平台文件。 |
+| Android SDK Build Tools | Android SDK 构建工具 | 负责处理应用资源、打包和签名的工具集。 |
+| Android Gradle Plugin | Android Gradle 插件 | 在 Gradle 中提供 Android 应用的编译、测试和打包任务。 |

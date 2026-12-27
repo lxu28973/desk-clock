@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Rect
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,11 +25,15 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
 import androidx.core.view.marginStart
 import java.time.Instant
 import java.time.ZoneId
@@ -64,7 +67,8 @@ class MainActivity : Activity() {
     private var sheet: ClockSheet? = null
     private var studio: SceneStudio? = null
     private var sheetId = 0
-    private var currentDetails: TextView? = null
+    private data class ShownDetails(val label: TextView, val weather: String, val air: String)
+    private var currentDetails: ShownDetails? = null
     private var forecastPanel: ForecastPanel? = null
     private var dimmed: Boolean? = null
 
@@ -75,6 +79,7 @@ class MainActivity : Activity() {
     private var resumed = false
     private var skyLocation: Pair<Double, Double>? = null
     private lateinit var sky: TextView
+    private lateinit var weatherBar: WeatherBar
     private var locationDialog: AlertDialog? = null
     private var locationFailure: Pair<LocationMode, LocationProblem>? = null
 
@@ -138,6 +143,7 @@ class MainActivity : Activity() {
         skyMap.setOnClickListener { showCelestial() }
         skyMap.setOnLongClickListener { showLocationDialog(); true }
         sky = findViewById(R.id.sky)
+        weatherBar = WeatherBar(sky)
         sky.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
             if (r - l != oldR - oldL) sky.post {
                 skyLocation?.let { (lat, lon) -> showWeather(lat, lon, ZonedDateTime.now()) }
@@ -179,7 +185,6 @@ class MainActivity : Activity() {
                     clock.alpha = .62f
                     clock.animate().alpha(1f).setDuration(220L).start()
                 }
-                root.announceForAccessibility(getString(R.string.scene_change, getString(options.face.label)))
             }
         }
         root.setOnClickListener { toggleDim() }
@@ -211,6 +216,16 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
+        // Android 8/9 can keep a paused clock visible beside the focused app in split screen.
+        registerReceiver(timeChangedReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        })
+        // A normal onResume replaces this post with an immediate tick before the first frame.
+        lastMinute = Long.MIN_VALUE
+        handler.post(ticker)
         startLocationFix()
     }
 
@@ -243,6 +258,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         started = false
+        handler.removeCallbacks(ticker)
+        unregisterReceiver(timeChangedReceiver)
         if (!isChangingConfigurations && locationRequest != null) locating = null
         cancelLocationFix(keepDeadline = isChangingConfigurations)
         super.onStop()
@@ -255,12 +272,6 @@ class MainActivity : Activity() {
         // 部分系统的设置页只会暂停桌钟，返回时不会再次触发 onStart。
         startLocationFix()
         hideSystemBars()
-        registerReceiver(timeChangedReceiver, IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-            addAction(Intent.ACTION_LOCALE_CHANGED)
-            addAction(Intent.ACTION_DATE_CHANGED)
-        })
         buildFormatters()
         restartTicker()
     }
@@ -282,8 +293,6 @@ class MainActivity : Activity() {
         lake?.animate(false)
         setConditionsActive(false)
         super.onPause()
-        handler.removeCallbacks(ticker)
-        unregisterReceiver(timeChangedReceiver)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -314,14 +323,14 @@ class MainActivity : Activity() {
             }
             val hour = if (is24h) now.hour else (now.hour + 11) % 12 + 1
             hourText = if (is24h) twoDigits[hour] else "%d".format(hour)
-            if (digits.visibility == View.VISIBLE) {
+            if (digits.isVisible) {
                 hours.text = hourText
                 minutes.text = twoDigits[now.minute]
             }
             dayPeriod = if (is24h) "" else now.format(amPmFormatter)
             val period = findViewById<TextView>(R.id.period)
             val separatePeriod = !use24h && !options.face.customDigits && (!options.showSeconds || options.analog)
-            period.visibility = if (options.minimal && separatePeriod) View.VISIBLE else View.GONE
+            period.isVisible = options.minimal && separatePeriod
             period.text = dayPeriod
             val today = now.format(dateFormatter)
             val day = weekdayFormatter.format(now)
@@ -359,8 +368,8 @@ class MainActivity : Activity() {
             (if (split) sideDial else analog).updateMoon(now, lat ?: 0.0)
         }
         val onlyTime = options.minimal && locating == null
-        sky.visibility = if (onlyTime) View.GONE else View.VISIBLE
-        skyMap.visibility = if (!onlyTime && lat != null && lon != null) View.VISIBLE else View.GONE
+        sky.isVisible = !onlyTime
+        skyMap.isVisible = !onlyTime && lat != null && lon != null
         if (onlyTime || locating != null || lat == null || lon == null) clearLandscape()
         if (onlyTime) {
             skyLocation = null
@@ -369,11 +378,11 @@ class MainActivity : Activity() {
         skyLocation = null
         if (locating != null) {
             if (lat != null && lon != null) skyMap.update(now, lat, lon)
-            sky.setText(if (locating == LocationMode.SATELLITE) R.string.locating_satellite else R.string.locating)
+            weatherBar.message(if (locating == LocationMode.SATELLITE) R.string.locating_satellite else R.string.locating)
             return
         }
         if (lat == null || lon == null) {
-            sky.setText(R.string.set_location)
+            weatherBar.message(R.string.set_location)
             return
         }
         skyLocation = lat to lon
@@ -383,6 +392,7 @@ class MainActivity : Activity() {
 
     // Reserve space for the sun and moon along the top, anchored at the bottom of the clock.
     private fun frameClock() {
+        seconds.hasLandscape = lake != null
         val scale = when {
             lake == null || split -> 1f
             options.analog -> .95f
@@ -406,9 +416,9 @@ class MainActivity : Activity() {
     private fun showWeather(lat: Double, lon: Double, now: ZonedDateTime) {
         val forecast = weather.current(lat, lon)
         val air = airQuality.current(lat, lon)
-        currentDetails?.let { renderDetails(it, forecast, air) }
+        currentDetails?.let { renderDetails(it.label, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        sky.showConditions(forecast, air, skyMap.isDaylight, landscape)
+        weatherBar.show(forecast, air, skyMap.isDaylight, landscape, options.powerSaving)
         val observed = forecast.icon?.takeIf { forecast.skyCurrent }
         studio?.updateObserved(observed)
         val icon = options.scenery ?: observed
@@ -429,6 +439,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderDetails(label: TextView, forecast: ConditionsText, air: ConditionsText) {
+        val next = ShownDetails(label, forecast.details, air.details)
+        if (next == currentDetails) return
+        currentDetails = next
         label.text = buildSpannedString {
             fun details(value: String) {
                 value.lines().forEach { line ->
@@ -491,7 +504,6 @@ class MainActivity : Activity() {
             }
             renderDetails(details, weather.current(lat, lon, manual = true),
                 airQuality.current(lat, lon, manual = true))
-            currentDetails = details
             add(details, 7)
             placeButton { showLocationDialog() }
         }
@@ -539,6 +551,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyAppearance() {
+        ViewCompat.setStateDescription(root, getString(R.string.scene_change, getString(options.face.label)))
         updateScreenAwake()
         if (options.face == ClockFace.DIGITAL || split) {
             hours.configure(options.face, options.powerSaving)
@@ -548,18 +561,18 @@ class MainActivity : Activity() {
         skyMap.powerSaving = options.powerSaving
         weather.powerSaving = options.powerSaving
         airQuality.powerSaving = options.powerSaving
-        sideDial.visibility = if (split) View.VISIBLE else View.GONE
-        analog.visibility = if (options.analog && !split) View.VISIBLE else View.GONE
+        sideDial.isVisible = split
+        analog.isVisible = options.analog && !split
         if (options.analog) (if (split) sideDial else analog).configure(options.face, options.powerSaving)
-        digits.visibility = if (options.face == ClockFace.DIGITAL || split) View.VISIBLE else View.GONE
-        customDigits.visibility = if (options.face.customDigits) View.VISIBLE else View.GONE
+        digits.isVisible = options.face == ClockFace.DIGITAL || split
+        customDigits.isVisible = options.face.customDigits
         if (options.face.customDigits) {
             customDigits.configure(options.face,
                 resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE,
                 options.powerSaving)
         }
-        dateRow.visibility = if (options.minimal) View.GONE else View.VISIBLE
-        seconds.visibility = if (options.showSeconds && options.face == ClockFace.DIGITAL) View.VISIBLE else View.GONE
+        dateRow.isVisible = !options.minimal
+        seconds.isVisible = options.showSeconds && options.face == ClockFace.DIGITAL
         applyDim(ZonedDateTime.now())
     }
 
@@ -568,7 +581,7 @@ class MainActivity : Activity() {
         cancelLocationFix()
         locating = mode
         updateSky(ZonedDateTime.now())
-        getPreferences(MODE_PRIVATE).edit().putBoolean("askedLocation", true).apply()
+        getPreferences(MODE_PRIVATE).edit { putBoolean("askedLocation", true) }
         awaitingPermission = !mode.allowed(this)
         if (!awaitingPermission) {
             startLocationFix()
@@ -615,8 +628,10 @@ class MainActivity : Activity() {
     }
 
     private fun saveLocation(lat: Double, lon: Double) {
-        getPreferences(MODE_PRIVATE).edit().putString("latitude", lat.toString())
-            .putString("longitude", lon.toString()).apply()
+        getPreferences(MODE_PRIVATE).edit {
+            putString("latitude", lat.toString())
+            putString("longitude", lon.toString())
+        }
         finishLocation()
     }
 
@@ -644,7 +659,7 @@ class MainActivity : Activity() {
                 .setPositiveButton(R.string.open_settings) { _, _ ->
                     dismissLocationDialog()
                     val intent = if (problem == LocationProblem.PERMISSION) {
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
                     } else Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
                     try {
                         startActivity(intent)
@@ -749,12 +764,12 @@ class MainActivity : Activity() {
 
     // 日出日落、日期、天气各自占用实际高度，数字只使用中间的剩余空间。
     private fun fitTimeSize() {
-        if (digits.visibility != View.VISIBLE) return
+        if (!digits.isVisible) return
         val availW = (content.width - content.paddingLeft - content.paddingRight).toFloat()
         val availH = content.height.toFloat() - (if (options.minimal) 18 else 4) * resources.displayMetrics.density
         if (availW <= 0 || availH <= 0) return
 
-        val landscape = colon.visibility == View.VISIBLE
+        val landscape = colon.isVisible
         val showDial = options.showSeconds && !options.analog
         val dialRatio = if (!showDial) 0f else if (landscape) 0.48f else 0.37f
         val probe = 100f

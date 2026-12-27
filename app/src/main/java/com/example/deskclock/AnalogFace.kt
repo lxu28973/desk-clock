@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withTranslation
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -130,17 +132,16 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     override fun onDraw(canvas: Canvas) {
         val scale = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom) / 320f
         if (scale <= 0f || minutes < 0) return
-        canvas.save()
-        canvas.translate((width + paddingLeft - paddingRight) / 2f, (height + paddingTop - paddingBottom) / 2f)
-        canvas.scale(scale, scale)
-        val compact = scale * 320f < 120f * resources.displayMetrics.density
-        when (style) {
-            ClockFace.STAR -> stars.draw(canvas, minutes, seconds, compact, protectedMode)
-            ClockFace.ORBIT -> orbit.draw(canvas, minutes, seconds, compact, protectedMode)
-            ClockFace.MINT -> mint.draw(canvas, minutes, seconds, compact, protectedMode)
-            else -> drawClassic(canvas, compact)
+        canvas.withTranslation((width + paddingLeft - paddingRight) / 2f, (height + paddingTop - paddingBottom) / 2f) {
+            canvas.scale(scale, scale)
+            val compact = scale * 320f < 120f * resources.displayMetrics.density
+            when (style) {
+                ClockFace.STAR -> stars.draw(canvas, minutes, seconds, compact, protectedMode)
+                ClockFace.ORBIT -> orbit.draw(canvas, minutes, seconds, compact, protectedMode)
+                ClockFace.MINT -> mint.draw(canvas, minutes, seconds, compact, protectedMode)
+                else -> drawClassic(canvas, compact)
+            }
         }
-        canvas.restore()
     }
 
     private fun drawClassic(canvas: Canvas, compact: Boolean) {
@@ -189,32 +190,30 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     }
 
     private fun drawHand(canvas: Canvas, hand: Hand, angle: Float) {
-        canvas.save()
-        canvas.rotate(angle)
-        brush.style = Paint.Style.STROKE
-        brush.strokeWidth = 3f
-        brush.color = 0xff070604.toInt()
-        canvas.drawPath(hand.outline, brush)
-        brush.style = Paint.Style.FILL
-        brush.color = hand.top
-        canvas.drawPath(hand.outline, brush)
-        brush.color = hand.shade
-        canvas.drawPath(hand.facet, brush)
-        canvas.restore()
+        canvas.withRotation(angle) {
+            brush.style = Paint.Style.STROKE
+            brush.strokeWidth = 3f
+            brush.color = 0xff070604.toInt()
+            canvas.drawPath(hand.outline, brush)
+            brush.style = Paint.Style.FILL
+            brush.color = hand.top
+            canvas.drawPath(hand.outline, brush)
+            brush.color = hand.shade
+            canvas.drawPath(hand.facet, brush)
+        }
     }
 
     private fun drawNeedle(canvas: Canvas) {
-        canvas.save()
-        canvas.rotate(seconds * 6f)
-        brush.style = Paint.Style.STROKE
-        brush.color = 0x99050201.toInt()
-        brush.strokeWidth = 3.5f
-        canvas.drawLine(0f, -143f, 0f, 29f, brush)
-        brush.color = 0xffe4b263.toInt()
-        brush.strokeWidth = 1.25f
-        canvas.drawLine(0f, -143f, 0f, 29f, brush)
-        brush.strokeWidth = 1.8f
-        canvas.drawCircle(0f, 34f, 5f, brush)
-        canvas.restore()
+        canvas.withRotation(seconds * 6f) {
+            brush.style = Paint.Style.STROKE
+            brush.color = 0x99050201.toInt()
+            brush.strokeWidth = 3.5f
+            canvas.drawLine(0f, -143f, 0f, 29f, brush)
+            brush.color = 0xffe4b263.toInt()
+            brush.strokeWidth = 1.25f
+            canvas.drawLine(0f, -143f, 0f, 29f, brush)
+            brush.strokeWidth = 1.8f
+            canvas.drawCircle(0f, 34f, 5f, brush)
+        }
     }
 }

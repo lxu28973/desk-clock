@@ -5,6 +5,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withTranslation
 import org.shredzone.commons.suncalc.MoonIllumination
 import org.shredzone.commons.suncalc.MoonPhase
 import java.time.ZonedDateTime
@@ -108,39 +110,37 @@ internal class CelestialMoon {
 
     private fun drawDisk(canvas: Canvas, centerX: Float, centerY: Float, radius: Float, darkness: Float) {
         if (radius <= 0f) return
-        canvas.save()
-        canvas.translate(centerX, centerY)
-        canvas.scale(radius / 100, radius / 100)
-        if (!litOnRight) canvas.scale(-1f, 1f)
-        paint.style = Paint.Style.FILL
-        // In daylight only the sunlit portion is visible against the bright sky.
-        paint.alpha = (255 * darkness).toInt()
-        paint.shader = halo
-        canvas.drawCircle(0f, 0f, 130f, paint)
-        paint.shader = shade
-        canvas.drawCircle(0f, 0f, 100f, paint)
-        paint.alpha = 255
-        paint.shader = light
-        canvas.drawPath(lit, paint)
-        paint.shader = null
-        if (radius >= 32f) {
-            canvas.save()
-            canvas.clipPath(lit)
-            // Keep the surface fixed as the illumination changes sides.
-            if (!litOnRight) canvas.scale(-1f, 1f)
-            if (south) canvas.rotate(180f)
-            paint.color = 0x23533920
-            canvas.drawPath(maria, paint)
-            paint.color = 0x1A533920
-            canvas.drawPath(craters, paint)
-            canvas.restore()
+        canvas.withTranslation(centerX, centerY) {
+            scale(radius / 100, radius / 100)
+            if (!litOnRight) scale(-1f, 1f)
+            paint.style = Paint.Style.FILL
+            // In daylight only the sunlit portion is visible against the bright sky.
+            paint.alpha = (255 * darkness).toInt()
+            paint.shader = halo
+            drawCircle(0f, 0f, 130f, paint)
+            paint.shader = shade
+            drawCircle(0f, 0f, 100f, paint)
+            paint.alpha = 255
+            paint.shader = light
+            drawPath(lit, paint)
+            paint.shader = null
+            if (radius >= 32f) {
+                withClip(lit) {
+                    // Keep the surface fixed as the illumination changes sides.
+                    if (!litOnRight) scale(-1f, 1f)
+                    if (south) rotate(180f)
+                    paint.color = 0x23533920
+                    drawPath(maria, paint)
+                    paint.color = 0x1A533920
+                    drawPath(craters, paint)
+                }
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = (100f / radius).coerceAtLeast(1f)
+            paint.color = 0x89FFE2A8.toInt()
+            paint.alpha = (137 * darkness).toInt()
+            drawCircle(0f, 0f, 100f, paint)
+            paint.alpha = 255
         }
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = (100f / radius).coerceAtLeast(1f)
-        paint.color = 0x89FFE2A8.toInt()
-        paint.alpha = (137 * darkness).toInt()
-        canvas.drawCircle(0f, 0f, 100f, paint)
-        paint.alpha = 255
-        canvas.restore()
     }
 }

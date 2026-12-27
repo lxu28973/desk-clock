@@ -1,18 +1,17 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "com.example.deskclock"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.example.deskclock"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 15
-        versionName = "3.1"
+        targetSdk = 37
+        versionCode = 16
+        versionName = "3.2"
     }
 
     // 固定签名：每次 CI 构建签名一致，才能覆盖安装升级。
@@ -31,13 +30,9 @@ android {
         }
     }
 
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -46,7 +41,7 @@ android {
 
 dependencies {
     implementation("org.shredzone.commons:commons-suncalc:3.11")
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }

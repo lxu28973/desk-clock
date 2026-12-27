@@ -33,8 +33,18 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import java.util.Calendar
 import kotlin.math.roundToInt
+
+internal fun AccessibilityNodeInfo.describeChoice(selected: Boolean) {
+    className = RadioButton::class.java.name
+    isCheckable = true
+    AccessibilityNodeInfoCompat.wrap(this).setChecked(
+        if (selected) AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
+        else AccessibilityNodeInfoCompat.CHECKED_STATE_FALSE
+    )
+}
 
 /** Shared sheet chrome with a fixed close button and a scrollable, bounded body. */
 internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog(activity, R.style.ClockDialog) {
@@ -266,9 +276,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                info.className = RadioButton::class.java.name
-                info.isCheckable = true
-                info.isChecked = isSelected
+                info.describeChoice(isSelected)
             }
         }.apply {
             id = face.id

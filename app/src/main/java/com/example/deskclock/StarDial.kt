@@ -3,6 +3,7 @@ package com.example.deskclock
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.graphics.withRotation
 import java.time.ZonedDateTime
 import kotlin.math.PI
 import kotlin.math.cos
@@ -113,13 +114,12 @@ internal class StarDial {
         drawHand(canvas, elapsed * .5f, if (compact) previewHour else hour, 0xffb8ccde.toInt())
         drawHand(canvas, (elapsed % 60) * 6f, if (compact) previewMinute else minute, 0xffedf5fa.toInt())
         if (seconds >= 0) {
-            canvas.save()
-            canvas.rotate(seconds * 6f)
-            ink.color = 0xffdebc83.toInt()
-            ink.strokeWidth = if (compact) 2.7f else 1.1f
-            canvas.drawLine(0f, -147f, 0f, 29f, ink)
-            canvas.drawRect(-1.3f, 20f, 1.3f, 33f, ink)
-            canvas.restore()
+            canvas.withRotation(seconds * 6f) {
+                ink.color = 0xffdebc83.toInt()
+                ink.strokeWidth = if (compact) 2.7f else 1.1f
+                canvas.drawLine(0f, -147f, 0f, 29f, ink)
+                canvas.drawRect(-1.3f, 20f, 1.3f, 33f, ink)
+            }
         }
         ink.color = 0xff0b1724.toInt()
         canvas.drawCircle(0f, 0f, 5.4f, ink)
@@ -128,13 +128,12 @@ internal class StarDial {
     }
 
     private fun drawHand(canvas: Canvas, angle: Float, hand: Hand, color: Int) {
-        canvas.save()
-        canvas.rotate(angle)
-        // Narrow dark keyline against a bright moon or the other hand.
-        ink.color = 0xff030913.toInt()
-        canvas.drawPath(hand.outline, ink)
-        ink.color = color
-        canvas.drawPath(hand.face, ink)
-        canvas.restore()
+        canvas.withRotation(angle) {
+            // Narrow dark keyline against a bright moon or the other hand.
+            ink.color = 0xff030913.toInt()
+            canvas.drawPath(hand.outline, ink)
+            ink.color = color
+            canvas.drawPath(hand.face, ink)
+        }
     }
 }

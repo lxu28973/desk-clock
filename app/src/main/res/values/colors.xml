@@ -7,6 +7,5 @@
     <color name="dial_track">#302E29</color>
     <color name="sun_track">#6C6357</color>
     <color name="horizon">#353531</color>
-    <color name="sun_halo">#73E9B460</color>
     <color name="sun_core">#F6D49F</color>
 </resources>

@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.withTranslation
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
@@ -72,11 +73,10 @@ internal class Precipitation {
                 ink.shader = softSnow
                 ink.alpha = (122f * alpha).toInt()
                 val r = u * (3.5f + (d - .76f) * 21f)
-                canvas.save()
-                canvas.translate(x, y)
-                canvas.scale(r, r)
-                canvas.drawCircle(0f, 0f, 1f, ink)
-                canvas.restore()
+                canvas.withTranslation(x, y) {
+                    scale(r, r)
+                    drawCircle(0f, 0f, 1f, ink)
+                }
                 ink.shader = null
             }
         }
@@ -88,11 +88,10 @@ internal class Precipitation {
             ink.style = Paint.Style.FILL
             ink.shader = cloudLight
             ink.alpha = ((17.0 + 9.0 * sin(.78 * t) + 5.0 * sin(1.39 * t)) * light).toInt()
-            canvas.save()
-            canvas.translate(.76f * w, .23f * h)
-            canvas.scale(.31f * w, .18f * h)
-            canvas.drawCircle(0f, 0f, 1f, ink)
-            canvas.restore()
+            canvas.withTranslation(.76f * w, .23f * h) {
+                scale(.31f * w, .18f * h)
+                drawCircle(0f, 0f, 1f, ink)
+            }
             ink.shader = null
         }
         ink.style = Paint.Style.STROKE

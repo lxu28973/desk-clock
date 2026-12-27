@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
+import androidx.core.graphics.withTranslation
 import java.time.ZonedDateTime
 import kotlin.math.sin
 
@@ -127,25 +128,23 @@ internal class WeatherLandscape @JvmOverloads constructor(
         val w = viewport.width()
         val h = viewport.height()
         val frame = sky.sample(epoch)
-        val save = canvas.save()
-        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-        canvas.clipRect(viewport)
-        if (layer.alpha != 255 || layer.colorFilter != null) canvas.saveLayer(viewport, layer)
-        canvas.save()
-        // Small, slow drift for the shoreline and stationary details.
-        canvas.translate(w * (.006f * sin(.006 * seconds).toFloat() - .007f),
-            h * (.006f * sin(.009 * seconds).toFloat() - .007f))
-        canvas.scale(1.014f, 1.014f)
-        lake.draw(canvas, viewport, frame)
-        val pale = lake[WeatherIcon.SNOW] + lake[WeatherIcon.FOG]
-        contrast.alpha = (25f + 62f * (1f - frame.night) + 43f * pale).toInt()
-        canvas.drawRect(viewport, contrast)
-        light.draw(canvas, frame, lake, seconds)
-        canvas.restore()
-        lake.weather(canvas, w, h, seconds, frame)
-        canvas.drawRect(viewport, veil)
-        if (shade != 0) canvas.drawColor(shade)
-        canvas.restoreToCount(save)
+        canvas.withTranslation(bounds.left.toFloat(), bounds.top.toFloat()) {
+            clipRect(viewport)
+            if (layer.alpha != 255 || layer.colorFilter != null) saveLayer(viewport, layer)
+            // Small, slow drift for the shoreline and stationary details.
+            withTranslation(w * (.006f * sin(.006 * seconds).toFloat() - .007f),
+                h * (.006f * sin(.009 * seconds).toFloat() - .007f)) {
+                scale(1.014f, 1.014f)
+                lake.draw(canvas, viewport, frame)
+                val pale = lake[WeatherIcon.SNOW] + lake[WeatherIcon.FOG]
+                contrast.alpha = (25f + 62f * (1f - frame.night) + 43f * pale).toInt()
+                drawRect(viewport, contrast)
+                light.draw(canvas, frame, lake, seconds)
+            }
+            lake.weather(canvas, w, h, seconds, frame)
+            drawRect(viewport, veil)
+            if (shade != 0) drawColor(shade)
+        }
     }
 
     override fun setAlpha(alpha: Int) {

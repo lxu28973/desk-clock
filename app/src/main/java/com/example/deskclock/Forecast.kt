@@ -1,6 +1,7 @@
 package com.example.deskclock
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -57,8 +58,11 @@ internal class ForecastSource(
     fun accept(hourly: String?, now: ZonedDateTime): Report? {
         val fetched = now.toInstant().toEpochMilli()
         val report = read(hourly, fetched, now) ?: return null
-        prefs.edit().putString("place", place).putLong("fetched", fetched)
-            .putString("hourly", hourly).apply()
+        prefs.edit {
+            putString("place", place)
+            putLong("fetched", fetched)
+            putString("hourly", hourly)
+        }
         return report
     }
 

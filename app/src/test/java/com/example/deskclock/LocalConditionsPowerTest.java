@@ -156,6 +156,32 @@ public class LocalConditionsPowerTest {
         assertNull(requests.poll(50, TimeUnit.MILLISECONDS));
     }
 
+    @Test public void returningAfterAnOutageAllowsOneThrottledRetry() throws Exception {
+        weather.setActive(true);
+        awaitFetch();
+        weather.setActive(false);
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(29));
+        current();
+        weather.setActive(true);
+        current();
+        assertNull(requests.poll(50, TimeUnit.MILLISECONDS));
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+        awaitFetch();
+        weather.setActive(true);
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1));
+        current();
+        assertNull(requests.poll(50, TimeUnit.MILLISECONDS));
+        weather.setActive(false);
+        response = this::reading;
+        weather.setActive(true);
+        awaitFetch();
+        assertTrue(current().getHeadline().contains("18°C"));
+        weather.setActive(false);
+        weather.setActive(true);
+        current();
+        assertNull(requests.poll(50, TimeUnit.MILLISECONDS));
+    }
+
     @Test public void pausingCancelsFetchAndDiscardsLateResults() throws Exception {
         CountDownLatch interrupted = new CountDownLatch(1);
         response = () -> {

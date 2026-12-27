@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import androidx.core.graphics.withRotation
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -95,34 +96,32 @@ internal class OrbitDial {
         val r = orbit.radius
         stroke(0xff343244.toInt(), weight * .66f)
         canvas.drawCircle(0f, 0f, r, ink)
-        canvas.save()
-        canvas.rotate(angle)
-        ink.shader = orbit.wake
-        ink.strokeWidth = weight
-        canvas.drawArc(-r, -r, r, r, -201f, 111f, false, ink)
-        ink.shader = null
-        canvas.restore()
+        canvas.withRotation(angle) {
+            ink.shader = orbit.wake
+            ink.strokeWidth = weight
+            canvas.drawArc(-r, -r, r, r, -201f, 111f, false, ink)
+            ink.shader = null
+        }
     }
 
-    private fun hand(canvas: Canvas, orbit: Orbit, angle: Float, width: Float, compact: Boolean) {
+    private fun hand(canvas: Canvas, orbit: Orbit, angle: Float, weight: Float, compact: Boolean) {
         val radius = if (compact) orbit.size + 3.5f else orbit.size
         val end = -orbit.radius
-        canvas.save()
-        canvas.rotate(angle)
-        // Keep adjacent hands legible when they pass each other.
-        stroke(BLACK, width + 1.3f)
-        canvas.drawLine(0f, 0f, 0f, end, ink)
-        stroke(orbit.color, width)
-        canvas.drawLine(0f, 0f, 0f, end, ink)
-        // Light each satellite from the top left, independent of the hand angle.
-        canvas.translate(0f, end)
-        canvas.rotate(-angle)
-        disk(canvas, radius + 1f, BLACK)
-        if (!compact) ink.shader = orbit.highlight
-        disk(canvas, radius, orbit.color)
-        ink.shader = null
-        if (orbit === hour) disk(canvas, radius * .56f, BLACK)
-        canvas.restore()
+        canvas.withRotation(angle) {
+            // Keep adjacent hands legible when they pass each other.
+            stroke(BLACK, weight + 1.3f)
+            canvas.drawLine(0f, 0f, 0f, end, ink)
+            stroke(orbit.color, weight)
+            canvas.drawLine(0f, 0f, 0f, end, ink)
+            // Light each satellite from the top left, independent of the hand angle.
+            canvas.translate(0f, end)
+            canvas.rotate(-angle)
+            disk(canvas, radius + 1f, BLACK)
+            if (!compact) ink.shader = orbit.highlight
+            disk(canvas, radius, orbit.color)
+            ink.shader = null
+            if (orbit === hour) disk(canvas, radius * .56f, BLACK)
+        }
     }
 
     private fun stroke(color: Int, width: Float) {

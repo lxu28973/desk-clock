@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.withTranslation
 
 /** Two matte leaves, set in tabular figures. The seconds share the minute baseline in landscape. */
 internal class FlipDigits {
@@ -64,23 +65,22 @@ internal class FlipDigits {
         val surface = if (protectedMode) darkPanel else panel
         // Preserve a visible split in settings thumbnails.
         val split = (.5f / scale).coerceIn(.9f, 3f)
-        canvas.save()
-        canvas.translate((width - w * scale) / 2, (height - h * scale) / 2)
-        canvas.scale(scale, scale)
-        leaf(canvas, hours, digits, surface, split)
-        if (period.isNotEmpty()) {
-            dayPeriod.textScaleX = 1f
-            dayPeriod.textScaleX = minOf(1f, 34f / dayPeriod.measureText(period))
-            canvas.drawText(period, 12f, 23f, dayPeriod)
+        canvas.withTranslation((width - w * scale) / 2, (height - h * scale) / 2) {
+            canvas.scale(scale, scale)
+            leaf(canvas, hours, digits, surface, split)
+            if (period.isNotEmpty()) {
+                dayPeriod.textScaleX = 1f
+                dayPeriod.textScaleX = minOf(1f, 34f / dayPeriod.measureText(period))
+                canvas.drawText(period, 12f, 23f, dayPeriod)
+            }
+            if (portrait) canvas.translate(0f, HEIGHT + GAP) else canvas.translate(WIDTH + GAP, 0f)
+            leaf(canvas, minutes, digits, surface, split)
+            if (showSeconds) {
+                val x = if (portrait) WIDTH / 2 else WIDTH + 44f
+                val y = if (portrait) HEIGHT + 36f + secondsType.baseline else HEIGHT / 2 + digits.baseline
+                canvas.drawText(seconds, x, y, secondsType.paint)
+            }
         }
-        if (portrait) canvas.translate(0f, HEIGHT + GAP) else canvas.translate(WIDTH + GAP, 0f)
-        leaf(canvas, minutes, digits, surface, split)
-        if (showSeconds) {
-            val x = if (portrait) WIDTH / 2 else WIDTH + 44f
-            val y = if (portrait) HEIGHT + 36f + secondsType.baseline else HEIGHT / 2 + digits.baseline
-            canvas.drawText(seconds, x, y, secondsType.paint)
-        }
-        canvas.restore()
     }
 
     private fun leaf(canvas: Canvas, value: String, digits: Figures, surface: Paint, split: Float) {
