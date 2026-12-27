@@ -94,6 +94,7 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
     }
 
     private val stars by lazy { StarDial() }
+    private val orbit by lazy { OrbitDial() }
     private val mint by lazy { BauhausDial() }
     private var style = ClockFace.ANALOG
     private var protectedMode = false
@@ -135,6 +136,7 @@ class AnalogFace @JvmOverloads constructor(context: Context, attrs: AttributeSet
         val compact = scale * 320f < 120f * resources.displayMetrics.density
         when (style) {
             ClockFace.STAR -> stars.draw(canvas, minutes, seconds, compact, protectedMode)
+            ClockFace.ORBIT -> orbit.draw(canvas, minutes, seconds, compact, protectedMode)
             ClockFace.MINT -> mint.draw(canvas, minutes, seconds, compact, protectedMode)
             else -> drawClassic(canvas, compact)
         }

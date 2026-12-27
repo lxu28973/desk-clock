@@ -31,11 +31,13 @@ class ClockDigits(context: Context, attrs: AttributeSet) : TextView(context, att
     private fun updateFinish() {
         if (height <= 0) return
         val top = when (style) {
+            ClockFace.ORBIT -> 0xfff2f0fd.toInt()
             ClockFace.STAR -> 0xffe8eff6.toInt()
             ClockFace.MINT -> 0xffe4efeb.toInt()
             else -> context.getColor(R.color.time)
         }
         val bottom = when (style) {
+            ClockFace.ORBIT -> 0xffcbc6ed.toInt()
             ClockFace.STAR -> 0xffb7cbdd.toInt()
             ClockFace.MINT -> 0xffb4d9cf.toInt()
             else -> 0xffe4dac9.toInt()
@@ -56,6 +58,7 @@ class ClockColon(context: Context, attrs: AttributeSet) : TextView(context, attr
     internal fun configure(clock: ClockFace) {
         dot.color = when (clock) {
             ClockFace.MINT -> 0xff89c9b9.toInt()
+            ClockFace.ORBIT -> 0xffb1a9e0.toInt()
             ClockFace.STAR -> 0xffa0b7cc.toInt()
             else -> context.getColor(R.color.accent)
         }

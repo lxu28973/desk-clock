@@ -10,7 +10,9 @@ import kotlin.math.roundToInt
 
 /** Crossfade the terrain and weather effects on the same timeline, even if a report changes
  * again mid-fade. Only the pictures contributing to this frame remain resident. */
-internal class LakeScenery(private val resources: Resources, initial: WeatherIcon) {
+internal class LakeScenery @JvmOverloads constructor(private val resources: Resources, initial: WeatherIcon, preview: Boolean = false) {
+    private val decodeOptions = BitmapFactory.Options().apply { inSampleSize = if (preview) 2 else 1 }
+    private val fadeMillis = if (preview) 650f else 8_000f
     private class Plate(val id: Int) {
         var bitmap: Bitmap? = null
         var weight = 0f
@@ -59,7 +61,7 @@ internal class LakeScenery(private val resources: Resources, initial: WeatherIco
 
     fun advance(uptime: Long) {
         val start = changed ?: return
-        val t = smooth(0f, 8_000f, (uptime - start).toFloat())
+        val t = smooth(0f, fadeMillis, (uptime - start).toFloat())
         if (t >= 1f) return settle()
         for (scene in scenes) {
             scene.weight = scene.previous * (1f - t) + if (scene.icon == target) t else 0f
@@ -68,6 +70,14 @@ internal class LakeScenery(private val resources: Resources, initial: WeatherIco
 
     operator fun get(icon: WeatherIcon) = scenes.first { it.icon == icon }.weight
     val clearSky get() = get(WeatherIcon.CLEAR) + .66f * get(WeatherIcon.PARTLY_CLOUDY)
+    // Cloud cover has no moving particles or direct reflections. Keep the full
+    // animation cadence while weather is blending, and for every wet scene.
+    val frameDelay get() = when {
+        wet > 0f -> 32L
+        changed != null || clearSky > 0f -> 50L
+        target == WeatherIcon.FOG -> 100L
+        else -> 200L
+    }
     val wet get() = get(WeatherIcon.RAIN) + get(WeatherIcon.STORM) + get(WeatherIcon.SNOW)
 
     fun draw(canvas: Canvas, viewport: RectF, sky: SkyFrame) {
@@ -87,8 +97,8 @@ internal class LakeScenery(private val resources: Resources, initial: WeatherIco
                 plate.bitmap = null
                 continue
             }
-            val bitmap = plate.bitmap ?: BitmapFactory.decodeResource(resources, plate.id)
-                .also { plate.bitmap = it }
+            val bitmap = plate.bitmap ?: BitmapFactory.decodeResource(resources, plate.id, decodeOptions)
+                ?.also { plate.bitmap = it } ?: continue
             sum += weight
             brush.alpha = (255f * weight / sum).roundToInt()
             canvas.drawBitmap(bitmap, null, viewport, brush)

@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
 
-    private lateinit var root: View
+    private lateinit var root: ClockLayout
     private lateinit var dateRow: View
     private lateinit var content: View
     private lateinit var hours: ClockDigits
@@ -61,6 +61,7 @@ class MainActivity : Activity() {
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private lateinit var options: DisplayOptions
     private var sheet: ClockSheet? = null
+    private var studio: SceneStudio? = null
     private var sheetId = 0
     private var currentDetails: TextView? = null
     private var dimmed: Boolean? = null
@@ -162,6 +163,21 @@ class MainActivity : Activity() {
                 shiftForBurnIn(System.currentTimeMillis() / 60_000L)
             }
         }
+        root.selectAdjacent = { direction ->
+            if (sheet == null && locationDialog == null && locating == null) {
+                val faces = ClockFace.entries
+                options.face = faces[(options.face.ordinal + direction + faces.size) % faces.size]
+                applyAppearance()
+                restartTicker()
+                val clock = if (split) sideDial else content
+                if (!options.powerSaving && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    clock.animate().cancel()
+                    clock.alpha = .62f
+                    clock.animate().alpha(1f).setDuration(220L).start()
+                }
+                root.announceForAccessibility(getString(R.string.scene_change, getString(options.face.label)))
+            }
+        }
         root.setOnClickListener { toggleDim() }
         root.setOnLongClickListener { showOptions(); true }
         dateRow.setOnClickListener { showOptions() }
@@ -178,7 +194,10 @@ class MainActivity : Activity() {
         val restore = savedInstanceState?.getInt("sheet")
         if (restore != null && restore != 0) root.post {
             if (started && locating == null && !isFinishing) when (restore) {
-                R.string.appearance -> showOptions()
+                R.string.appearance -> {
+                    showOptions()
+                    savedInstanceState.getBundle("studio")?.let { openStudio(it) }
+                }
                 R.string.conditions_details -> showConditions()
                 R.string.sky_details -> showCelestial()
             }
@@ -194,6 +213,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("sheet", sheetId)
+        studio?.let { outState.putBundle("studio", it.saveState()) }
         outState.putString("locationMode", locating?.name)
         outState.putLong("locationDeadline", locationDeadline)
         outState.putBoolean("awaitingPermission", awaitingPermission)
@@ -385,8 +405,8 @@ class MainActivity : Activity() {
         currentDetails?.let { renderDetails(it, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         sky.showConditions(forecast, air, skyMap.isDaylight, landscape)
-        val icon = forecast.icon
-        if (!options.showLandscape || !forecast.skyCurrent || icon == null) {
+        val icon = options.scenery ?: forecast.icon?.takeIf { forecast.skyCurrent }
+        if (!options.showLandscape || icon == null) {
             clearLandscape()
             return
         }
@@ -396,6 +416,7 @@ class MainActivity : Activity() {
             skyMap.hasLandscape = true
             customDigits.hasLandscape = true
         } else lake?.update(icon, now, lat, lon)
+        lake?.brightness = options.sceneBrightness
         lake?.split = split
         frameClock()
         lake?.animate(resumed && hasWindowFocus())
@@ -482,13 +503,33 @@ class MainActivity : Activity() {
         if (locating != null) finishLocation()
         openSheet(R.string.appearance) {
             val latitude = getPreferences(MODE_PRIVATE).getString("latitude", null)?.toDoubleOrNull()
-            controls(options, latitude ?: 0.0) {
+            controls(options, latitude ?: 0.0, { openStudio() }) {
                 setConditionsActive(!options.minimal)
                 applyAppearance()
                 restartTicker()
             }
             placeButton { showLocationDialog() }
         }
+    }
+
+    private fun openStudio(saved: Bundle? = null) {
+        if (studio != null || options.powerSaving || options.minimal) return
+        val owner = sheet ?: return
+        val current = skyLocation?.let { (lat, lon) -> weather.current(lat, lon) }
+        val editor = SceneStudio(this, options, skyLocation, current?.icon?.takeIf { current.skyCurrent },
+            saved, onApply = { icon, brightness ->
+                options.scenery = icon
+                options.sceneBrightness = brightness
+                options.weatherBackground = true
+                owner.dismiss()
+                updateSky(ZonedDateTime.now())
+            }, onLocation = {
+                owner.dismiss()
+                showLocationDialog()
+            })
+        studio = editor
+        editor.panel.setOnDismissListener { if (studio === editor) studio = null }
+        editor.panel.show()
     }
 
     private fun applyAppearance() {
@@ -681,6 +722,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         clearLandscape()
+        studio?.panel?.dismiss()
         sheet?.dismiss()
         dismissLocationDialog()
         airQuality.close()

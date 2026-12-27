@@ -44,6 +44,40 @@ public class WeatherMotionTest {
         return end;
     }
 
+    @Test public void cloudsSlowDownOnlyAfterTheLastDropsHaveFaded() {
+        var lake = new LakeScenery(RuntimeEnvironment.getApplication().getResources(), WeatherIcon.RAIN);
+        long rain = lake.getFrameDelay();
+        lake.change(WeatherIcon.CLOUD, 0L, true);
+        lake.advance(4_000L);
+        assertEquals(rain, lake.getFrameDelay());
+        lake.advance(8_000L);
+        long clouds = lake.getFrameDelay();
+        assertTrue(clouds > rain);
+        lake.change(WeatherIcon.FOG, 9_000L, true);
+        assertTrue(lake.getFrameDelay() < clouds);
+        lake.advance(17_000L);
+        assertTrue(lake.getFrameDelay() < clouds);
+        lake.change(WeatherIcon.SNOW, 18_000L, false);
+        assertEquals(rain, lake.getFrameDelay());
+    }
+
+    @Test public void sunlightUsesBatchesForTheMovingRipples() {
+        var scene = new WeatherLandscape(RuntimeEnvironment.getApplication().getResources(),
+            WeatherIcon.CLEAR, ZonedDateTime.parse("2026-06-01T12:00+08:00"), 31.23, 121.47);
+        scene.setBounds(0, 0, 1480, 720);
+        int[] counts = new int[2];
+        scene.draw(new Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)) {
+            @Override public void drawLines(float[] lines, int offset, int count, Paint paint) {
+                assertEquals(0, count % 4);
+                assertTrue(offset + count <= lines.length);
+                counts[0]++;
+                counts[1] += count / 4;
+            }
+        });
+        assertTrue(counts[1] > 250);
+        assertTrue(counts[0] * 3 < counts[1]);
+    }
+
     @Test public void rainKeepsTheSameSpeedAfterThirtyDays() {
         var scene = new WeatherLandscape(RuntimeEnvironment.getApplication().getResources(),
             WeatherIcon.RAIN, ZonedDateTime.parse("2026-06-01T12:00+08:00"), 31.23, 121.47);

@@ -138,6 +138,20 @@ internal class LakeLight(resources: Resources) {
         water(canvas, cabin, t, .84f - .48f * sky.daylight, amber, 0xffffb966.toInt(), true)
     }
 
+    // Batch reflections with similar depth and opacity. The buffers are reused for each
+    // light source, so a full lake needs at most 12,288 floats and no per-frame lists.
+    private val surfaceLines = Array(3 * 32) { FloatArray(32 * 4) }
+    private val sizes = IntArray(surfaceLines.size)
+
+    private fun flush(canvas: Canvas, group: Int, intensity: Float) {
+        val count = sizes[group]
+        if (count == 0) return
+        ink.strokeWidth = u * (1.03f + .46f * (group / 32))
+        ink.alpha = (220f * (group % 32 + 1) / 32 * intensity).toInt()
+        if (ink.alpha > 0) canvas.drawLines(surfaceLines[group], 0, count, ink)
+        sizes[group] = 0
+    }
+
     private fun water(canvas: Canvas, center: Float, t: Double, strength: Float,
                       shader: Shader, color: Int, cabin: Boolean = false) {
         if (strength < .002f) return
@@ -158,10 +172,19 @@ internal class LakeLight(resources: Resources) {
             val shore = smooth(.71f, .91f, y) * if (portrait) .27f else .18f
             if (x < w * shore || x > w * (1f - shore)) continue
             val length = (1f + 10f * depth) * u * (.24f + pulse) * if (cabin) .42f else 1f
-            ink.alpha = (220f * pulse * strength * (1f - offset * offset) * (1f - .62f * depth)).toInt()
-            ink.strokeWidth = u * (.83f + depth * 1.35f)
-            canvas.drawLine(x - length, h * y, x + length, h * y, ink)
+            val opacity = (32 * pulse * (1f - offset * offset) * (1f - .62f * depth) + .5f).toInt()
+            if (opacity < 1) continue
+            val group = (depth * 3).toInt() * 32 + opacity - 1
+            val points = surfaceLines[group]
+            val at = sizes[group]
+            points[at] = x - length
+            points[at + 1] = h * y
+            points[at + 2] = x + length
+            points[at + 3] = h * y
+            sizes[group] = at + 4
+            if (sizes[group] == points.size) flush(canvas, group, strength)
         }
+        for (group in sizes.indices) flush(canvas, group, strength)
     }
 
     private fun haze(canvas: Canvas, fog: Float, daylight: Float, t: Double) {
@@ -173,8 +196,33 @@ internal class LakeLight(resources: Resources) {
         }
     }
 
+    // A brief, faint trail well above the ridge, with long quiet intervals.
+    private fun meteor(canvas: Canvas, visibility: Float, seconds: Double) {
+        val time = seconds + 57.0
+        val progress = (time % 79.0 / 1.65).toFloat()
+        if (progress !in 0f..1f || visibility < .25f) return
+        val seed = ((time / 79).toInt() % 120) * 4
+        val direction = if (ripples[seed] < .5f) 1 else -1
+        val from = .25f + .50f * ripples[seed + 1]
+        val x = w * from + direction * 172f * u * progress
+        val y = h * (.10f + ripples[seed + 2] * .052f) + 73f * u * progress
+        val glow = visibility * smooth(0f, .24f, progress) * (1f - smooth(.55f, 1f, progress))
+        ink.color = 0xffe3f1ff.toInt()
+        ink.alpha = (205f * glow).toInt()
+        canvas.drawCircle(x, y, u * 1.45f, ink)
+        ink.strokeWidth = u * 1.15f
+        val length = smooth(0f, .38f, progress) * u
+        for (i in 0 until 12) {
+            val part = i / 12f
+            ink.alpha = (130f * glow * (1f - part) * (1f - part)).toInt()
+            canvas.drawLine(x - direction * length * i * 6f, y - length * i * 2.55f,
+                x - direction * length * (i + 1) * 6f, y - length * (i + 1) * 2.55f, ink)
+        }
+    }
+
     private fun stars(canvas: Canvas, intensity: Float, t: Double) {
         if (intensity <= 0f) return
+        meteor(canvas, intensity, t)
         ink.color = 0xffe3edff.toInt()
         for (i in 0 until 300 step 3) {
             val k = ripples[i + 2]

@@ -17,11 +17,20 @@ import kotlin.math.sin
 
 /** The clock supplies the wall time. Uptime advances the sky between clock ticks, including
  * when the seconds display is off. Weather, lighting and particles share one animation. */
-internal class WeatherLandscape(
+internal class WeatherLandscape @JvmOverloads constructor(
     resources: Resources, icon: WeatherIcon, now: ZonedDateTime,
-    private var latitude: Double, private var longitude: Double
+    private var latitude: Double, private var longitude: Double,
+    preview: Boolean = false
 ) : Drawable(), Runnable {
-    private val lake = LakeScenery(resources, icon)
+    private val lake = LakeScenery(resources, icon, preview)
+    private var shade = 0
+    var brightness = 100
+        set(value) {
+            if (field == value) return
+            field = value.coerceIn(25, 100)
+            shade = ((100 - field) * 255 / 100) shl 24
+            invalidateSelf()
+        }
     private val light = LakeLight(resources)
     var split: Boolean
         get() = light.split
@@ -66,6 +75,15 @@ internal class WeatherLandscape(
         invalidateSelf()
     }
 
+    // In the editor only the sky follows the slider. Ripples, rain and fades use real elapsed time.
+    fun previewTime(icon: WeatherIcon, instant: Long, uptime: Long, animate: Boolean) {
+        epoch = instant
+        seconds = (uptime - start) / 1000.0
+        lake.change(icon, uptime, animate)
+        if (animate) lake.advance(uptime) else lake.settle()
+        invalidateSelf()
+    }
+
     fun animate(active: Boolean) {
         val enabled = active && ValueAnimator.areAnimatorsEnabled()
         if (running == enabled) return
@@ -80,7 +98,7 @@ internal class WeatherLandscape(
         seconds = (now - start) / 1000.0
         lake.advance(now)
         invalidateSelf()
-        scheduleSelf(this, now + if (lake.wet > 0f) 32L else 50L)
+        scheduleSelf(this, now + lake.frameDelay)
     }
 
     override fun onBoundsChange(bounds: Rect) {
@@ -124,6 +142,7 @@ internal class WeatherLandscape(
         canvas.restore()
         lake.weather(canvas, w, h, seconds, frame)
         canvas.drawRect(viewport, veil)
+        if (shade != 0) canvas.drawColor(shade)
         canvas.restoreToCount(save)
     }
 

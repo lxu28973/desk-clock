@@ -40,9 +40,12 @@ internal enum class ClockFace(val key: String, val label: Int, val id: Int, val 
     AMBER("amber", R.string.face_amber, R.id.face_amber, false),
     ANALOG("analog", R.string.hands, R.id.face_analog, true),
     STAR("star", R.string.face_star, R.id.face_star, true),
-    MINT("mint", R.string.face_mint, R.id.face_mint, true);
+    MINT("mint", R.string.face_mint, R.id.face_mint, true),
+    PEARL("pearl", R.string.face_pearl, R.id.face_pearl, false),
+    MATRIX("matrix", R.string.face_matrix, R.id.face_matrix, false),
+    ORBIT("orbit", R.string.face_orbit, R.id.face_orbit, true);
 
-    val customDigits get() = this == FLIP || this == AMBER
+    val customDigits get() = !analog && this != DIGITAL
 }
 
 internal class DisplayOptions(private val prefs: SharedPreferences) {
@@ -55,6 +58,15 @@ internal class DisplayOptions(private val prefs: SharedPreferences) {
     val analog get() = face.analog
     var weatherBackground = prefs.getBoolean("weatherBackground", true)
         set(value) { field = value; prefs.edit().putBoolean("weatherBackground", value).apply() }
+    // A null selection follows the actual observation. A fixed scene changes only the artwork.
+    var scenery = prefs.getString("scenery", null)?.let { saved -> WeatherIcon.entries.find { it.name == saved } }
+        set(value) { field = value; prefs.edit().putString("scenery", value?.name).apply() }
+    var sceneBrightness = prefs.getInt("sceneBrightness", 100).coerceIn(25, 100)
+        set(value) {
+            field = value.coerceIn(25, 100)
+            prefs.edit().putInt("sceneBrightness", field).apply()
+        }
+
     val showLandscape get() = weatherBackground && !powerSaving && !minimal
 
     var seconds = prefs.getBoolean("seconds", true)

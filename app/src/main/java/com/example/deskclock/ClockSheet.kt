@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -17,6 +18,7 @@ import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Window
@@ -49,13 +51,18 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     private val width = minOf(dp(if (wide) 676 else 492), available)
     private val first = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val second = if (wide) LinearLayout(context).apply { orientation = LinearLayout.VERTICAL } else first
+    private fun scroll(view: View) = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        addView(view, MATCH_PARENT, WRAP_CONTENT)
+    }
+
     private val body = LinearLayout(context).apply {
         setPadding(dp(20), 0, dp(20), dp(16))
-        addView(first, LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(scroll(first).apply { id = R.id.sheet_scroll }, LayoutParams(0, WRAP_CONTENT, 1f))
         if (wide) {
             addView(View(context).apply { setBackgroundColor(rule) },
                 LayoutParams(hairline, MATCH_PARENT).apply { marginStart = dp(16); marginEnd = dp(16) })
-            addView(second, LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(scroll(second), LayoutParams(0, WRAP_CONTENT, 1f))
         }
     }
     private var column = first
@@ -86,6 +93,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             setPadding(dp(20), dp(5), dp(8), dp(5))
             val symbol = when (titleId) {
                 R.string.appearance -> R.drawable.ic_tune
+                R.string.scenery -> R.drawable.ic_clock_landscape
                 R.string.sky_details -> R.drawable.ic_clock_night
                 else -> R.drawable.ic_clock_weather
             }
@@ -108,21 +116,22 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         setContentView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(header, MATCH_PARENT, WRAP_CONTENT)
-            addView(ScrollView(context).apply {
-                isVerticalScrollBarEnabled = false
-                addView(body, MATCH_PARENT, WRAP_CONTENT)
-            }, MATCH_PARENT, WRAP_CONTENT)
+            addView(body, MATCH_PARENT, WRAP_CONTENT)
         })
         window?.apply {
-            setBackgroundDrawable(panel(context.getColor(R.color.dialog_background), 24, 0xff373635.toInt()))
+            setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xff1c1d20.toInt(), 0xff131417.toInt())).apply {
+                cornerRadius = dp(25).toFloat()
+                setStroke(hairline, 0xff3a3939.toInt())
+            })
             setDimAmount(0.82f)
             setLayout(width, WRAP_CONTENT)
             setTitle(context.getString(titleId))
         }
     }
 
-    fun add(view: View, top: Int = 0) {
-        column.addView(view, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(top) })
+    fun add(view: View, top: Int = 0, height: Int = WRAP_CONTENT) {
+        column.addView(view, LayoutParams(MATCH_PARENT, height).apply { topMargin = dp(top) })
     }
 
     fun divider() {
@@ -203,7 +212,14 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
 
     private fun faceChoice(face: ClockFace, preview: View): FrameLayout {
         val name = context.getString(face.label)
-        val caption = label(name, 13f)
+        val caption = label(name, 12f)
+        val tint = when (face) {
+            ClockFace.MINT -> 0xff132321
+            ClockFace.STAR, ClockFace.MATRIX -> 0xff141f2e
+            ClockFace.ORBIT -> 0xff211c2e
+            ClockFace.AMBER, ClockFace.PEARL -> 0xff292017
+            else -> 0xff1b1b1b
+        }.toInt()
         val badge = ImageView(context).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setImageResource(R.drawable.ic_clock_selected)
@@ -213,11 +229,11 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 super.setSelected(selected)
                 badge.visibility = if (selected) VISIBLE else INVISIBLE
                 caption.setTextColor(if (selected) gold else secondary)
-                background = ripple(panel(0xff0a0a0a.toInt(), 13, 0xff333332.toInt()).apply {
-                    if (selected) {
-                        setColor(0xff221f19.toInt())
-                        setStroke(dp(1), gold)
-                    }
+                val top = if (selected) 0xff463729.toInt() else tint
+                val bottom = if (selected) 0xff231c14.toInt() else 0xff0a0b0d.toInt()
+                background = ripple(GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, bottom)).apply {
+                    cornerRadius = dp(14).toFloat()
+                    if (selected) setStroke(dp(1), gold) else setStroke(hairline, 0x25efe5d7)
                 })
             }
 
@@ -235,8 +251,8 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(6), dp(6), dp(6), dp(5))
-                addView(preview, LayoutParams(MATCH_PARENT, dp(if (wide) 42 else 50)))
+                setPadding(dp(5), dp(6), dp(5), dp(5))
+                addView(preview, LayoutParams(MATCH_PARENT, dp(if (wide) 39 else 47)))
                 addView(caption, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
             }, MATCH_PARENT, WRAP_CONTENT)
             addView(badge, FrameLayout.LayoutParams(dp(12), dp(12), Gravity.TOP or Gravity.END).apply {
@@ -251,7 +267,36 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             LayoutParams(MATCH_PARENT, hairline).apply { marginStart = dp(30) })
     }
 
-    fun controls(options: DisplayOptions, latitude: Double, refresh: () -> Unit) {
+    /** A lightweight panorama, with the selected mode identified even when the sky is hidden. */
+    private fun sceneBanner(openEditor: () -> Unit): TextView {
+        val title = label("", 15f).apply {
+            id = R.id.scenery_button
+            gravity = Gravity.CENTER_VERTICAL
+            setPaddingRelative(dp(15), dp(8), dp(14), dp(8))
+            minHeight = dp(57)
+            compoundDrawablePadding = dp(6)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, icon(R.drawable.ic_clock_next, ivory), null)
+            background = ripple(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xe909101a.toInt(), 0x89131a22.toInt(), 0x28070b11)))
+            setOnClickListener { openEditor() }
+        }
+        val banner = FrameLayout(context).apply {
+            background = panel(0xff101720.toInt(), 14)
+            clipToOutline = true
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            addView(ImageView(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                setImageBitmap(BitmapFactory.decodeResource(landscapeResources(context), R.drawable.lake_dusk, opts))
+            }, MATCH_PARENT, dp(if (wide) 64 else 78))
+            addView(title, MATCH_PARENT, MATCH_PARENT)
+        }
+        add(banner, 3)
+        return title
+    }
+
+    fun controls(options: DisplayOptions, latitude: Double, openEditor: () -> Unit, refresh: () -> Unit) {
         val dial = label("36", 7f, gold).apply {
             background = panel(0, 9, gold)
             gravity = Gravity.CENTER
@@ -283,9 +328,23 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
         val tiles = previews.mapValues { (face, preview) -> faceChoice(face, preview) }
         lateinit var seconds: Switch
         lateinit var landscape: Switch
+        lateinit var sceneTitle: TextView
         fun syncLandscape() {
             landscape.isEnabled = !options.powerSaving && !options.minimal
             landscape.isChecked = options.showLandscape
+            sceneTitle.isEnabled = landscape.isEnabled
+            sceneTitle.alpha = if (sceneTitle.isEnabled) 1f else .62f
+            val mode = when {
+                !sceneTitle.isEnabled -> R.string.scene_disabled
+                !options.weatherBackground -> R.string.scene_off
+                else -> options.scenery?.labelRes ?: R.string.scene_auto
+            }
+            val title = context.getString(R.string.scenery)
+            sceneTitle.text = SpannableStringBuilder(title).apply {
+                append("\n").append(context.getString(mode))
+                setSpan(RelativeSizeSpan(.82f), title.length, length, 0)
+                setSpan(ForegroundColorSpan(gold), title.length, length, 0)
+            }
         }
         fun syncFace() {
             tiles.forEach { (face, tile) -> tile.isSelected = options.face == face }
@@ -325,28 +384,33 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
             }
             add(row, if (rowIndex == 0) 0 else 8)
         }
-        switchRow(R.string.power_saving, R.drawable.ic_clock_power, R.id.power_saving, options.powerSaving) {
-            options.powerSaving = it
-            syncLandscape()
-            syncSeconds()
-            refresh()
-        }
-        add(label(context.getString(R.string.power_hint), 13f, secondary).apply {
+        if (wide) divider()
+        val powerNote = label(context.getString(R.string.power_hint), 13f, secondary).apply {
             // Align with the switch caption when the column is wide enough for the hint.
             val narrow = this@ClockSheet.width < dp(if (wide) 648 else 328)
             setPaddingRelative(if (narrow) 0 else dp(30), 0, 0, 0)
             setLineSpacing(dp(1).toFloat(), 1f)
-        })
-        divider()
+        }
+        powerNote.visibility = if (options.powerSaving) View.VISIBLE else View.GONE
+        switchRow(R.string.power_saving, R.drawable.ic_clock_power, R.id.power_saving, options.powerSaving) { checked ->
+            options.powerSaving = checked
+            powerNote.visibility = if (checked) View.VISIBLE else View.GONE
+            syncLandscape()
+            syncSeconds()
+            refresh()
+        }
+        add(powerNote)
+        rowDivider()
         landscape = switchRow(R.string.weather_background, R.drawable.ic_clock_landscape,
             R.id.weather_background, options.showLandscape) {
             if (options.showLandscape != it) {
                 options.weatherBackground = it
+                syncLandscape()
                 refresh()
             }
         }
+        sceneTitle = sceneBanner(openEditor)
         syncLandscape()
-        rowDivider()
         seconds = switchRow(R.string.seconds_option, R.drawable.ic_clock_seconds, R.id.show_seconds, options.showSeconds) {
             if (options.showSeconds != it) {
                 options.seconds = it
