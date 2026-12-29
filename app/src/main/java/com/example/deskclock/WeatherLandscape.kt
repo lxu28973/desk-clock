@@ -16,6 +16,10 @@ import androidx.core.graphics.withTranslation
 import java.time.ZonedDateTime
 import kotlin.math.sin
 
+// The studio and the clock share an offline backdrop. Never use it for the weather report.
+internal fun sceneIcon(selection: WeatherIcon?, observed: WeatherIcon?) =
+    selection ?: observed ?: WeatherIcon.CLEAR
+
 /** The clock supplies the wall time. Uptime advances the sky between clock ticks, including
  * when the seconds display is off. Weather, lighting and particles share one animation. */
 internal class WeatherLandscape @JvmOverloads constructor(
@@ -135,7 +139,7 @@ internal class WeatherLandscape @JvmOverloads constructor(
             withTranslation(w * (.006f * sin(.006 * seconds).toFloat() - .007f),
                 h * (.006f * sin(.009 * seconds).toFloat() - .007f)) {
                 scale(1.014f, 1.014f)
-                lake.draw(canvas, viewport, frame)
+                if (!lake.draw(canvas, viewport, frame)) light.drawSilhouette(canvas)
                 val pale = lake[WeatherIcon.SNOW] + lake[WeatherIcon.FOG]
                 contrast.alpha = (25f + 62f * (1f - frame.night) + 43f * pale).toInt()
                 drawRect(viewport, contrast)

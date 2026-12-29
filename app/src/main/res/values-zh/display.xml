@@ -36,7 +36,7 @@
     <string name="scene_demo">未设置地点，预览使用上海的日月位置。</string>
     <string name="scene_hint">拖动时间条，或点日出、日落预览。时钟照常走时。</string>
     <string name="scene_hint_manual">只固定景色，日月照常移动。底栏显示实际天气。</string>
-    <string name="scene_hint_offline">暂无天气数据，预览以晴天为例。</string>
+    <string name="scene_hint_offline">暂无最新天气，暂用晴空山湖。天气更新后自动切换。</string>
     <string name="scene_play">播放</string>
     <string name="scene_pause">暂停</string>
     <string name="scene_apply">设为背景</string>

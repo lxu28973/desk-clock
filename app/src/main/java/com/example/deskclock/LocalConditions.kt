@@ -27,6 +27,7 @@ internal data class ConditionsText(
     val staleEstimateTime: Long? = null
 ) {
     val metrics get() = listOfNotNull(wind, uv)
+    val currentSky get() = if (skyCurrent) icon else null
 }
 
 internal abstract class LocalConditions<T>(
@@ -92,8 +93,8 @@ internal abstract class LocalConditions<T>(
         if (!failed && now - updatedAt in 0..maxAgeMillis) return text
         val stamp = java.text.DateFormat.getDateTimeInstance(
             java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(updatedAt))
+        // A missed refresh warrants a cache notice, but does not age the last sky observation.
         return text.copy(
-            skyCurrent = !failed && text.skyCurrent,
             headline = context.getString(R.string.short_cached, text.headline),
             details = context.getString(R.string.weather_cached, text.details, stamp)
         )

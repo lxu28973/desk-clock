@@ -121,4 +121,16 @@ public class WeatherTest {
         assertTrue(headline.contains("缓存"));
         assertFalse(weather.current(39.90, 116.40).getHeadline().contains("17°C"));
     }
+
+    @Test public void missingSkyTimeUsesReceiptOnlyForArtworkAndExpiresEvenWithFreshStation() {
+        cache.edit().putString("place", PLACE).putFloat("station_km", 4f)
+            .putLong("observed", now * 1000).putInt("code", 3).putLong("model_time", 0L)
+            .putLong("fetched", (now - 600) * 1000).apply();
+        assertEquals(WeatherIcon.CLOUD, weather.current(31.23, 121.47).getCurrentSky());
+        assertNull(weather.current(39.90, 116.40).getCurrentSky());
+        cache.edit().putLong("fetched", (now - 1860) * 1000).apply();
+        assertNull(weather.current(31.23, 121.47).getCurrentSky());
+        cache.edit().putLong("fetched", now * 1000).putLong("model_time", (now - 1860) * 1000).apply();
+        assertNull(weather.current(31.23, 121.47).getCurrentSky());
+    }
 }

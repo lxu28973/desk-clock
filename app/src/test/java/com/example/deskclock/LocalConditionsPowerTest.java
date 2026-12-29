@@ -107,7 +107,10 @@ public class LocalConditionsPowerTest {
         weather.setPowerSaving(false);
         awaitFetch();
         assertTrue(current().getHeadline().contains("缓存"));
-        assertFalse(current().getSkyCurrent());
+        assertEquals(WeatherIcon.RAIN, current().getCurrentSky());
+        seed(6, 31);
+        assertNull(current().getCurrentSky());
+        assertEquals(WeatherIcon.RAIN, current().getIcon());
         weather.setPowerSaving(true);
         ShadowSystemClock.advanceBy(Duration.ofMinutes(6));
         current();

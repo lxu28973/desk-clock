@@ -4,38 +4,51 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.LruCache
 import kotlin.math.roundToInt
 
 /** Crossfade the terrain and weather effects on the same timeline, even if a report changes
  * again mid-fade. The clock keeps only active layers. The editor also reuses small
  * day, dusk and night pictures as the user scrubs back and forth across twilight. */
-internal class LakeScenery @JvmOverloads constructor(private val resources: Resources, initial: WeatherIcon, preview: Boolean = false) {
-    private val decodeOptions = BitmapFactory.Options().apply { inSampleSize = if (preview) 2 else 1 }
+internal class LakeScenery @JvmOverloads constructor(
+    resources: Resources, initial: WeatherIcon, preview: Boolean = false,
+    private val decode: (Int, Int) -> Bitmap? = { id, sample ->
+        BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+) {
+    private val sampleSize = if (preview) 2 else 1
     private val recent = if (preview) LruCache<Int, Bitmap>(3) else null
     private val fadeMillis = if (preview) 650f else 8_000f
-    private class Plate(val id: Int) {
+    private class Plate(val id: Int, gain: Float = 1f) {
+        // Lift the darker night artwork as it fades in, leaving black, alpha and daylight intact.
+        val filter = if (gain == 1f) null else ColorMatrixColorFilter(
+            ColorMatrix().apply { setScale(gain, gain, gain, 1f) }
+        )
         var bitmap: Bitmap? = null
+        var retryAt = 0L
         var weight = 0f
     }
 
-    private class Scene(val icon: WeatherIcon, day: Int, night: Int) {
+    private class Scene(val icon: WeatherIcon, day: Int, night: Int, nightGain: Float = 1f) {
         val daylight = Plate(day)
-        val darkness = Plate(night)
+        val darkness = Plate(night, nightGain)
         var weight = 0f
         var previous = 0f
     }
 
     private val scenes = arrayOf(
-        Scene(WeatherIcon.CLEAR, R.drawable.lake_clear, R.drawable.lake_stars),
-        Scene(WeatherIcon.PARTLY_CLOUDY, R.drawable.lake_partly, R.drawable.lake_veil),
-        Scene(WeatherIcon.CLOUD, R.drawable.lake_cloud, R.drawable.lake_overcast),
+        Scene(WeatherIcon.CLEAR, R.drawable.lake_clear, R.drawable.lake_stars, 1.23f),
+        Scene(WeatherIcon.PARTLY_CLOUDY, R.drawable.lake_partly, R.drawable.lake_veil, 1.23f),
+        Scene(WeatherIcon.CLOUD, R.drawable.lake_cloud, R.drawable.lake_overcast, 1.40f),
         Scene(WeatherIcon.FOG, R.drawable.lake_fog, R.drawable.lake_mist),
-        Scene(WeatherIcon.RAIN, R.drawable.lake_rain, R.drawable.lake_shower),
+        Scene(WeatherIcon.RAIN, R.drawable.lake_rain, R.drawable.lake_shower, 1.45f),
         Scene(WeatherIcon.SNOW, R.drawable.lake_snow, R.drawable.lake_winter),
-        Scene(WeatherIcon.STORM, R.drawable.lake_storm, R.drawable.lake_thunder)
+        Scene(WeatherIcon.STORM, R.drawable.lake_storm, R.drawable.lake_thunder, 1.30f)
     )
     private val twilight = Plate(R.drawable.lake_dusk)
     private val plates = (scenes.flatMap { listOf(it.daylight, it.darkness) } + twilight).toTypedArray()
@@ -98,7 +111,19 @@ internal class LakeScenery @JvmOverloads constructor(private val resources: Reso
         return plates.maxBy { it.weight }.id
     }
 
-    fun draw(canvas: Canvas, viewport: RectF, sky: SkyFrame) {
+    private fun load(plate: Plate): Bitmap? {
+        recent?.get(plate.id)?.let { return it }
+        if (SystemClock.uptimeMillis() < plate.retryAt) return null
+        // At twilight two full-size pictures can overlap. Retry with a quarter of the pixels.
+        val bitmap = decode(plate.id, sampleSize) ?: decode(plate.id, sampleSize * 2)
+        if (bitmap == null) {
+            // Don't retry decoding on every animation frame.
+            plate.retryAt = SystemClock.uptimeMillis() + 10_000L
+        } else recent?.put(plate.id, bitmap)
+        return bitmap
+    }
+
+    fun draw(canvas: Canvas, viewport: RectF, sky: SkyFrame): Boolean {
         weigh(sky)
         // Source-over needs the new contribution relative to everything drawn so far.
         var sum = 0f
@@ -108,13 +133,13 @@ internal class LakeScenery @JvmOverloads constructor(private val resources: Reso
                 plate.bitmap = null
                 continue
             }
-            val bitmap = plate.bitmap ?: (recent?.get(plate.id)
-                ?: BitmapFactory.decodeResource(resources, plate.id, decodeOptions)?.also { recent?.put(plate.id, it) })
-                ?.also { plate.bitmap = it } ?: continue
+            val bitmap = plate.bitmap ?: load(plate)?.also { plate.bitmap = it } ?: continue
             sum += weight
+            brush.colorFilter = plate.filter
             brush.alpha = (255f * weight / sum).roundToInt()
             canvas.drawBitmap(bitmap, null, viewport, brush)
         }
+        return sum > 0f
     }
 
     fun weather(canvas: Canvas, w: Float, h: Float, t: Double, sky: SkyFrame) {

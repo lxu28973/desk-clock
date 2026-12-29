@@ -116,7 +116,7 @@ public class SceneStudioTest {
             var activity = controller.get();
             Dialog editor = open(activity);
             var weather = app.getSharedPreferences("weather", 0);
-            weather.edit().putLong("model_time", 0L).apply();
+            weather.edit().putLong("model_time", System.currentTimeMillis() - 3_600_000L).apply();
             activity.sendBroadcast(new android.content.Intent(android.content.Intent.ACTION_TIME_CHANGED));
             idle();
             var studio = (SceneStudio) org.robolectric.util.ReflectionHelpers.getField(activity, "studio");
@@ -161,15 +161,20 @@ public class SceneStudioTest {
             var activity = controller.get();
             idle();
             View root = activity.findViewById(R.id.root);
-            assertFalse(root.getBackground() instanceof WeatherLandscape);
+            var night = java.time.ZonedDateTime.parse("2026-09-25T20:36+08:00");
+            var scene = (WeatherLandscape) root.getBackground();
+            scene.seek(night, 0);
+            assertEquals(R.drawable.lake_stars, scene.coverImage());
             var editor = open(activity);
-            editor.findViewById(R.id.scene_clear).performClick();
+            editor.findViewById(R.id.scene_snow).performClick();
             move(editor.findViewById(R.id.backdrop_intensity), 45);
             editor.findViewById(R.id.scenery_done).performClick();
             idle();
             assertFalse(editor.isShowing());
             assertEquals(45, ((WeatherLandscape) root.getBackground()).getBrightness());
-            assertEquals(WeatherIcon.CLEAR, new DisplayOptions(prefs).getScenery());
+            assertEquals(WeatherIcon.SNOW, new DisplayOptions(prefs).getScenery());
+            scene.seek(night, 0);
+            assertEquals(R.drawable.lake_winter, scene.coverImage());
             assertTrue(((TextView)activity.findViewById(R.id.sky)).getText().toString().contains("雨"));
             controller.recreate();
             activity = controller.get();
@@ -180,7 +185,10 @@ public class SceneStudioTest {
             editor.findViewById(R.id.scene_auto).performClick();
             editor.findViewById(R.id.scenery_done).performClick();
             idle();
-            assertFalse(root.getBackground() instanceof WeatherLandscape);
+            scene = (WeatherLandscape) root.getBackground();
+            scene.seek(night, 0);
+            assertEquals(R.drawable.lake_stars, scene.coverImage());
+            assertEquals(45, scene.getBrightness());
             assertNull(new DisplayOptions(prefs).getScenery());
         }
     }

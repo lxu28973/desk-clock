@@ -419,13 +419,12 @@ class MainActivity : Activity() {
         currentDetails?.let { renderDetails(it.label, forecast, air) }
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         weatherBar.show(forecast, air, skyMap.isDaylight, landscape, options.powerSaving)
-        val observed = forecast.icon?.takeIf { forecast.skyCurrent }
-        studio?.updateObserved(observed)
-        val icon = options.scenery ?: observed
-        if (!options.showLandscape || icon == null) {
+        studio?.updateObserved(forecast.currentSky)
+        if (!options.showLandscape) {
             clearLandscape()
             return
         }
+        val icon = sceneIcon(options.scenery, forecast.currentSky)
         if (lake == null) {
             lake = WeatherLandscape(resources, icon, now, lat, lon)
             root.background = lake
@@ -534,7 +533,7 @@ class MainActivity : Activity() {
         if (studio != null || options.powerSaving || options.minimal) return
         val owner = sheet ?: return
         val current = skyLocation?.let { (lat, lon) -> weather.current(lat, lon) }
-        val editor = SceneStudio(this, options, skyLocation, current?.icon?.takeIf { current.skyCurrent },
+        val editor = SceneStudio(this, options, skyLocation, current?.currentSky,
             saved, onApply = { icon, brightness ->
                 options.scenery = icon
                 options.sceneBrightness = brightness

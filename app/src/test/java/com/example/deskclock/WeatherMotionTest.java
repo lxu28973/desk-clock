@@ -2,7 +2,9 @@ package com.example.deskclock;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -23,6 +25,64 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 35)
 public class WeatherMotionTest {
+    @Test @Config(sdk = 26, qualifiers = "land-night")
+    public void everyWeatherSceneRendersFromSunsetThroughMidnight() {
+        var resources = RuntimeEnvironment.getApplication().getResources();
+        var noon = ZonedDateTime.parse("2026-09-25T12:00+08:00");
+        var sunset = new CelestialDay(noon, 31.23, 121.47).getSun().getSet();
+        var image = Bitmap.createBitmap(240, 120, Bitmap.Config.ARGB_8888);
+        var canvas = new Canvas(image);
+        for (WeatherIcon icon : WeatherIcon.values()) {
+            var scene = new WeatherLandscape(resources, icon, noon, 31.23, 121.47);
+            scene.setBounds(0, 0, image.getWidth(), image.getHeight());
+            for (var time : new ZonedDateTime[]{sunset.minusMinutes(10), sunset, sunset.plusMinutes(25),
+                    sunset.plusMinutes(90), noon.plusHours(12)}) {
+                image.eraseColor(Color.BLACK);
+                scene.seek(time, 0);
+                scene.draw(canvas);
+                // Check a broad band of sky, so a few stars or a cabin cannot mask a black frame.
+                int visible = 0;
+                for (int y = 24; y < 48; y++) {
+                    for (int x = 0; x < image.getWidth(); x++) {
+                        if (Color.blue(image.getPixel(x, y)) > 24) visible++;
+                    }
+                }
+                assertTrue(icon + " " + time + ": " + visible, visible > 24 * image.getWidth() / 2);
+            }
+        }
+    }
+
+    @Test public void failedNightImageRetriesSmallerThenRecoversWithoutDecodingEveryFrame() {
+        var attempts = new ArrayList<Integer>();
+        var image = Bitmap.createBitmap(240, 120, Bitmap.Config.ARGB_8888);
+        var canvas = new Canvas(image);
+        var area = new RectF(0, 0, 240, 120);
+        var resources = RuntimeEnvironment.getApplication().getResources();
+        var lake = new LakeScenery(resources, WeatherIcon.CLOUD, false, (id, sample) -> {
+            assertEquals(R.drawable.lake_overcast, (int) id);
+            attempts.add(sample);
+            if (attempts.size() < 4) return null;
+            var art = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888);
+            art.eraseColor(Color.rgb(16, 26, 40));
+            return art;
+        });
+        var sky = new SkyFrame();
+        sky.setSunAltitude(-20);
+        var light = new LakeLight(resources);
+        light.resize(240, 120);
+        assertFalse(lake.draw(canvas, area, sky));
+        light.drawSilhouette(canvas);
+        assertTrue(Color.blue(image.getPixel(120, 30)) > 40);
+        assertNotEquals(image.getPixel(120, 55), image.getPixel(120, 92));
+        assertFalse(lake.draw(canvas, area, sky));
+        assertEquals(List.of(1, 2), attempts);
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11));
+        assertTrue(lake.draw(canvas, area, sky));
+        assertTrue(lake.draw(canvas, area, sky));
+        assertEquals(List.of(1, 2, 1, 2), attempts);
+        assertTrue(Color.blue(image.getPixel(120, 30)) > 40);
+    }
+
     // Capture the slanted rain strokes before rasterization, excluding horizontal lake reflections.
     private static List<Float> positions(WeatherLandscape scene) {
         var heights = new ArrayList<Float>();

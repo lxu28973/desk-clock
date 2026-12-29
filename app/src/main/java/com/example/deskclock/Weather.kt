@@ -118,8 +118,11 @@ internal class Weather(
         // The station supplies temperature and wind, never the sky condition.
         val now = System.currentTimeMillis()
         val modelFresh = now - modelTime in 0..maxAgeMillis
+        // A record with a condition but no model timestamp can still match the artwork
+        // to the footer for a short time. Never replace a known stale timestamp.
+        val skyFresh = if (modelTime > 0) modelFresh else now - prefs.getLong("fetched", 0L) in 0..maxAgeMillis
         return ConditionsText(headline, details, icon, apparent, wind, uv,
-            skyCurrent = icon != null && modelFresh && (km.isFinite() || now - observed in 0..maxAgeMillis),
+            skyCurrent = icon != null && skyFresh && (km.isFinite() || now - observed in 0..maxAgeMillis),
             staleEstimateTime = modelTime.takeIf { it > 0 && !modelFresh })
     }
 }

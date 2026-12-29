@@ -2,6 +2,7 @@ package com.example.deskclock
 
 import android.content.res.Resources
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -21,6 +22,7 @@ internal class LakeLight(resources: Resources) {
         lines.map { it.toInt() * .0001f }.toList().toFloatArray()
     }
     private val ridge = Path()
+    private var fallback: Paint? = null
     private val moon = CelestialMoon()
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val random = Random(311)
@@ -35,11 +37,24 @@ internal class LakeLight(resources: Resources) {
         w = width
         h = height
         u = minOf(w, h) / 720f
+        fallback = null
         ridge.rewind()
         ridge.moveTo(0f, 0f)
         for (i in heights.indices) ridge.lineTo(w * i / (heights.size - 1), h * heights[i])
         ridge.lineTo(w, 0f)
         ridge.close()
+    }
+
+    // The ridge comes from a separate path, so even a failed decode can show the local sky.
+    fun drawSilhouette(canvas: Canvas) {
+        val sky = fallback ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, .5f * h, 0xff091327.toInt(), 0xff486184.toInt(),
+                Shader.TileMode.CLAMP)
+        }.also { fallback = it }
+        canvas.drawColor(0xff0a101e.toInt())
+        canvas.drawPath(ridge, sky)
+        ink.color = 0xff162539.toInt()
+        canvas.drawRect(0f, .65f * h, w, h, ink)
     }
 
     private fun glow(core: Int, middle: Int) = RadialGradient(0f, 0f, 1f,

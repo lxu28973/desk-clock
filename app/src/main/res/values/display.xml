@@ -36,7 +36,7 @@
     <string name="scene_demo">Previewing the sun and moon in Shanghai until you set a location.</string>
     <string name="scene_hint">Drag the slider or tap sunrise or sunset. The clock keeps real time.</string>
     <string name="scene_hint_manual">Only the scenery changes. The weather readings stay live.</string>
-    <string name="scene_hint_offline">Weather is unavailable. The preview uses a clear sky.</string>
+    <string name="scene_hint_offline">Showing a clear sky until local weather is available.</string>
     <string name="scene_play">Play</string>
     <string name="scene_pause">Pause</string>
     <string name="scene_apply">Apply scene</string>

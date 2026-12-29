@@ -23,6 +23,7 @@ import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 
 import java.time.Duration;
+import java.time.ZonedDateTime;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -52,6 +53,15 @@ public class WeatherBackgroundTest {
         var background = activity.findViewById(R.id.root).getBackground();
         return background != null &&
             !(background instanceof ColorDrawable color && color.getColor() == Color.BLACK);
+    }
+
+    private static WeatherLandscape expectNight(MainActivity activity, int image) {
+        shadowOf(Looper.getMainLooper()).idle();
+        var scene = (WeatherLandscape) activity.findViewById(R.id.root).getBackground();
+        assertNotNull(scene);
+        scene.seek(ZonedDateTime.parse("2026-09-25T20:36+08:00"), 0);
+        assertEquals(image, scene.coverImage());
+        return scene;
     }
 
     private static Dialog settings(MainActivity activity) {
@@ -133,7 +143,7 @@ public class WeatherBackgroundTest {
         weather.edit().putFloat("station_km", 3f)
             .putLong("model_time", System.currentTimeMillis() - 3_600_000L).apply();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
-            assertFalse(hasScene(controller.get()));
+            expectNight(controller.get(), R.drawable.lake_stars);
             TextView footer = controller.get().findViewById(R.id.sky);
             assertTrue(footer.getText().toString().contains("缓存"));
         }
@@ -145,7 +155,7 @@ public class WeatherBackgroundTest {
             .putLong("observed", now - 32 * 60_000L)
             .putLong("model_time", now - 2 * 60_000L).apply();
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
-            assertTrue(hasScene(controller.get()));
+            expectNight(controller.get(), R.drawable.lake_shower);
             TextView footer = controller.get().findViewById(R.id.sky);
             assertTrue(footer.getText().toString().contains("缓存"));
         }
@@ -186,28 +196,57 @@ public class WeatherBackgroundTest {
         }
     }
 
-    @Test public void staleUnknownOrMissingWeatherClearsThePreviousScene() {
+    @Test public void autoKeepsLocalSkyUntilWeatherRecoversAndStillRequiresLocation() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             var activity = controller.get();
-            assertTrue(hasScene(activity));
+            var lake = expectNight(activity, R.drawable.lake_shower);
             // Keep the fetch timestamp fresh so this exercises only the cached observation.
             controller.pause();
             long now = System.currentTimeMillis();
             weather.edit().putLong("observed", now - 3_600_000L).apply();
             controller.resume();
-            assertFalse(hasScene(activity));
+            assertSame(lake, expectNight(activity, R.drawable.lake_stars));
             controller.pause();
             weather.edit().putLong("observed", now).putInt("code", 999).apply();
             controller.resume();
-            assertFalse(hasScene(activity));
+            assertSame(lake, expectNight(activity, R.drawable.lake_stars));
+            TextView footer = activity.findViewById(R.id.sky);
+            assertTrue(footer.getText().toString().contains("体感"));
+            assertFalse(footer.getText().toString().contains("晴"));
+            assertFalse(footer.getText().toString().contains("缓存"));
             controller.pause();
             weather.edit().putInt("code", 73).apply();
             controller.resume();
-            assertTrue(hasScene(activity));
+            assertSame(lake, expectNight(activity, R.drawable.lake_winter));
             controller.pause();
             prefs.edit().remove("latitude").remove("longitude").apply();
             controller.resume();
             assertFalse(hasScene(activity));
+        }
+    }
+
+    @Test public void missingSkyTimestampStillMatchesTheFreshReportAtNight() {
+        weather.edit().putFloat("station_km", 3f).remove("model_time").apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            expectNight(controller.get(), R.drawable.lake_shower);
+            TextView footer = controller.get().findViewById(R.id.sky);
+            String report = footer.getText().toString();
+            assertTrue(report.contains("雨"));
+            assertTrue(report.contains("体感"));
+            assertNull(new DisplayOptions(prefs).getScenery());
+        }
+    }
+
+    @Test public void stationWithoutConditionStillHasASkyButDoesNotReportClearWeather() {
+        weather.edit().putFloat("station_km", 3f).putLong("model_time", 0L)
+            .putInt("code", -1).putFloat("apparent_temperature", Float.NaN).apply();
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            expectNight(controller.get(), R.drawable.lake_stars);
+            TextView footer = controller.get().findViewById(R.id.sky);
+            String report = footer.getText().toString();
+            assertTrue(report.contains("18°C"));
+            assertFalse(report.contains("晴"));
+            assertFalse(report.contains("体感"));
         }
     }
 }

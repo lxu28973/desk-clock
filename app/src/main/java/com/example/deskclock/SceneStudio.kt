@@ -68,7 +68,7 @@ internal class SceneStudio(
     private val format = DateFormat.getTimeFormat(context).apply { timeZone = java.util.TimeZone.getTimeZone(zone) }
     private var selection = if (saved == null) options.scenery
         else WeatherIcon.entries.find { it.name == saved.getString("scene") }
-    private val icon get() = selection ?: observed ?: WeatherIcon.CLEAR
+    private val icon get() = sceneIcon(selection, observed)
     private val latitude = place?.first ?: 31.23
     private val longitude = place?.second ?: 121.47
     private val art = WeatherLandscape(landscapeResources(context), icon, now, latitude, longitude, preview = true)
