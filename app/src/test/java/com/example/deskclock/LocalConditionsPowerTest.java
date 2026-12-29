@@ -98,7 +98,7 @@ public class LocalConditionsPowerTest {
         weather.setActive(true);
         seed(4, 4);
         cache.edit().putInt("code", 61).apply();
-        assertTrue(current().getSkyCurrent());
+        assertEquals(WeatherIcon.RAIN, current().getCurrentSky());
         assertNull(requests.poll(50, TimeUnit.MILLISECONDS));
         weather.setPowerSaving(true);
         seed(6, 6);

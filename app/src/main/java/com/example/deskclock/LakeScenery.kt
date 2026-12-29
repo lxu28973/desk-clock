@@ -35,6 +35,11 @@ internal class LakeScenery @JvmOverloads constructor(
     }
 
     private class Scene(val icon: WeatherIcon, day: Int, night: Int, nightGain: Float = 1f) {
+        val openness = when (icon) {
+            WeatherIcon.CLEAR -> 1f
+            WeatherIcon.PARTLY_CLOUDY -> .66f
+            else -> 0f
+        }
         val daylight = Plate(day)
         val darkness = Plate(night, nightGain)
         var weight = 0f
@@ -65,12 +70,15 @@ internal class LakeScenery @JvmOverloads constructor(
     }
 
     fun change(icon: WeatherIcon, uptime: Long, animated: Boolean) {
-        if (icon == target) return
-        target = icon
+        if (icon == target && (animated || changed == null)) return
         if (!animated) {
+            target = icon
             settle()
             return
         }
+        // A new report can arrive between scheduled frames.
+        advance(uptime)
+        target = icon
         for (scene in scenes) scene.previous = scene.weight
         changed = uptime
     }
@@ -85,7 +93,7 @@ internal class LakeScenery @JvmOverloads constructor(
     }
 
     operator fun get(icon: WeatherIcon) = scenes.first { it.icon == icon }.weight
-    val clearSky get() = get(WeatherIcon.CLEAR) + .66f * get(WeatherIcon.PARTLY_CLOUDY)
+    val clearSky get() = scenes.fold(0f) { total, scene -> total + scene.weight * scene.openness }
     // Cloud cover has no moving particles or direct reflections. Keep the full
     // animation cadence while weather is blending, and for every wet scene.
     val frameDelay get() = when {
@@ -99,10 +107,16 @@ internal class LakeScenery @JvmOverloads constructor(
     private fun weigh(sky: SkyFrame) {
         twilight.weight = 0f
         for (scene in scenes) {
-            val open = scene.icon == WeatherIcon.CLEAR || scene.icon == WeatherIcon.PARTLY_CLOUDY
-            scene.daylight.weight = scene.weight * if (open) sky.day else sky.daylight
-            scene.darkness.weight = scene.weight * if (open) sky.night else 1f - sky.daylight
-            if (open) twilight.weight += scene.weight * sky.dusk
+            if (scene.weight == 0f) {
+                scene.daylight.weight = 0f
+                scene.darkness.weight = 0f
+                continue
+            }
+            // Keep broken clouds visible even at peak twilight, when clear skies are all dusk.
+            val open = scene.openness
+            scene.daylight.weight = scene.weight * (open * sky.day + (1f - open) * sky.daylight)
+            scene.darkness.weight = scene.weight * (open * sky.night + (1f - open) * (1f - sky.daylight))
+            twilight.weight += scene.weight * open * sky.dusk
         }
     }
 
@@ -114,7 +128,7 @@ internal class LakeScenery @JvmOverloads constructor(
     private fun load(plate: Plate): Bitmap? {
         recent?.get(plate.id)?.let { return it }
         if (SystemClock.uptimeMillis() < plate.retryAt) return null
-        // At twilight two full-size pictures can overlap. Retry with a quarter of the pixels.
+        // At twilight several full-size pictures can overlap. Retry with a quarter of the pixels.
         val bitmap = decode(plate.id, sampleSize) ?: decode(plate.id, sampleSize * 2)
         if (bitmap == null) {
             // Don't retry decoding on every animation frame.

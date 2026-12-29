@@ -13,7 +13,6 @@ import org.robolectric.annotation.Config;
 import java.util.ArrayList;
 import java.util.List;
 
-import kotlin.Pair;
 import kotlin.Unit;
 
 import static org.junit.Assert.*;
@@ -38,16 +37,16 @@ public class WeatherTest {
     }
 
     private String model(String apparent) {
-        return "{\"current\":{\"time\":" + now + ",\"temperature_2m\":12.2,\"weather_code\":2,"
+        return model(0, "2", apparent);
+    }
+
+    private String model(int ageMinutes, String code, String apparent) {
+        return "{\"current\":{\"time\":" + (now - ageMinutes * 60) + ",\"temperature_2m\":12.2,\"weather_code\":" + code + ","
             + "\"wind_speed_10m\":18,\"uv_index\":1.5,\"apparent_temperature\":" + apparent + "}}";
     }
 
     private ConditionsText readAndCache() {
-        Pair<Weather.Reading, Long> result = weather.readCurrent(PLACE, 31.23, 121.47);
-        SharedPreferences.Editor editor = cache.edit().putString("place", PLACE)
-            .putLong("observed", result.getSecond()).putLong("fetched", System.currentTimeMillis());
-        weather.save(editor, result.getFirst());
-        editor.apply();
+        weather.cache(PLACE, weather.readCurrent(PLACE, 31.23, 121.47));
         return weather.current(31.23, 121.47);
     }
 
@@ -98,9 +97,59 @@ public class WeatherTest {
         ConditionsText text = readAndCache();
         assertTrue(text.getHeadline().contains("21°C"));
         assertNull(text.getIcon());
+        assertEquals(WeatherIcon.PARTLY_CLOUDY, text.getCurrentSky());
         assertFalse(text.getHeadline().contains("体感"));
         assertFalse(text.getDetails().contains("25°C"));
         assertFalse(text.getDetails().contains("NaN"));
+    }
+
+    @Test public void incompleteReportsKeepOnlyTheSkyAcrossRestartsAndExpireOnTheOriginalClock() {
+        // An existing mixed station/model record with no separate sky keys.
+        long receipt = (now - 20 * 60) * 1000;
+        cache.edit().putString("place", PLACE).putFloat("station_km", 4f)
+            .putLong("observed", now * 1000).putLong("fetched", receipt).putInt("code", 61).apply();
+        for (String code : new String[]{"null", "999"}) {
+            forecast = model(0, code, "18");
+            var text = readAndCache();
+            assertEquals(WeatherIcon.RAIN, text.getCurrentSky());
+            assertNull(text.getIcon());
+            assertFalse(text.getHeadline().contains("雨"));
+            assertEquals(receipt, cache.getLong("sky_time", 0));
+        }
+
+        var reopened = new Weather(context, url -> "{}", () -> Unit.INSTANCE);
+        try {
+            assertEquals(WeatherIcon.RAIN, reopened.current(31.23, 121.47).getCurrentSky());
+            cache.edit().putLong("sky_time", (now - 31 * 60) * 1000).apply();
+            assertNull(reopened.current(31.23, 121.47).getCurrentSky());
+        } finally {
+            reopened.close();
+        }
+        assertNull(readAndCache().getCurrentSky());
+    }
+
+    @Test public void olderWeatherCannotReverseTheSkyAndARevisionAtTheSameTimeCanReplaceIt() {
+        forecast = model(5, "73", "-4");
+        assertEquals(WeatherIcon.SNOW, readAndCache().getCurrentSky());
+        forecast = model(20, "0", "12");
+        var older = readAndCache();
+        assertEquals(WeatherIcon.CLEAR, older.getIcon());
+        assertEquals(WeatherIcon.SNOW, older.getCurrentSky());
+        forecast = model(5, "3", "2");
+        assertEquals(WeatherIcon.CLOUD, readAndCache().getCurrentSky());
+        forecast = model(0, "61", "4");
+        assertEquals(WeatherIcon.RAIN, readAndCache().getCurrentSky());
+    }
+
+    @Test public void retainedSkyIsClearedWhenAReportForAnotherPlaceArrives() {
+        forecast = model("16");
+        readAndCache();
+        forecast = model(0, "null", "15");
+        assertEquals(WeatherIcon.PARTLY_CLOUDY, readAndCache().getCurrentSky());
+        String other = "latitude=39.90&longitude=116.40";
+        weather.cache(other, weather.readCurrent(other, 39.90, 116.40));
+        assertNull(weather.current(39.90, 116.40).getCurrentSky());
+        assertNull(readAndCache().getCurrentSky());
     }
 
     @Test public void legacyCacheRefreshesOnceAndMissingValuesStayHidden() {

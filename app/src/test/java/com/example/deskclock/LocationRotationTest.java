@@ -108,6 +108,35 @@ public class LocationRotationTest {
         }
     }
 
+    @Test public void newFixKeepsTheSavedLakeThroughRotationAndCancellation() {
+        prefs.edit().putBoolean("askedLocation", true)
+            .putString("latitude", "31.23").putString("longitude", "121.47").apply();
+        long now = System.currentTimeMillis();
+        for (String store : new String[]{"weather", "air_quality"}) {
+            app.getSharedPreferences(store, 0).edit().putString("place", "latitude=31.23&longitude=121.47")
+                .putLong("fetched", now).putLong("observed", now).putInt("code", 61)
+                .putFloat("apparent_temperature", 17).apply();
+        }
+        try (var controller = launch()) {
+            var root = controller.get().findViewById(R.id.root);
+            var first = root.getBackground();
+            assertTrue(first instanceof WeatherLandscape);
+            controller.get().findViewById(R.id.sky).performLongClick();
+            currentDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            waitSeconds(1);
+            assertSame(first, root.getBackground());
+            controller.recreate();
+            waitSeconds(1);
+            var next = (WeatherLandscape) controller.get().findViewById(R.id.root).getBackground();
+            assertNotNull(next);
+            next.seek(java.time.ZonedDateTime.parse("2026-09-25T22:00+08:00"), 0);
+            assertEquals(R.drawable.lake_shower, next.coverImage());
+            controller.get().findViewById(R.id.sky).performClick();
+            assertSame(next, controller.get().findViewById(R.id.root).getBackground());
+            assertTrue(shadowOf(manager).getLegacyLocationRequests(LocationManager.NETWORK_PROVIDER).isEmpty());
+        }
+    }
+
     @Test public void approximateDeadlineSpansRecreation() {
         try (var controller = launch()) {
             waitSeconds(18);

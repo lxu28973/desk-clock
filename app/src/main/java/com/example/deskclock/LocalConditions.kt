@@ -23,11 +23,10 @@ internal data class ConditionsText(
     val apparent: String? = null,
     val wind: String? = null,
     val uv: String? = null,
-    val skyCurrent: Boolean = false,
+    val currentSky: WeatherIcon? = null,
     val staleEstimateTime: Long? = null
 ) {
     val metrics get() = listOfNotNull(wind, uv)
-    val currentSky get() = if (skyCurrent) icon else null
 }
 
 internal abstract class LocalConditions<T>(
@@ -44,6 +43,7 @@ internal abstract class LocalConditions<T>(
     private val prefs = context.getSharedPreferences(cacheName, Context.MODE_PRIVATE)
     protected abstract fun parse(current: JSONObject): T
     protected abstract fun save(editor: SharedPreferences.Editor, value: T)
+    protected open fun retain(editor: SharedPreferences.Editor, previous: SharedPreferences?) = Unit
     protected abstract fun format(prefs: SharedPreferences, observed: Long): ConditionsText
     protected open fun needsRefresh(prefs: SharedPreferences) = false
 
@@ -64,9 +64,15 @@ internal abstract class LocalConditions<T>(
             if (!value) cancelFetch()
         }
 
+    private fun placeKey(latitude: Double, longitude: Double) =
+        String.format(Locale.ROOT, "latitude=%.2f&longitude=%.2f", latitude, longitude)
+
+    protected fun cachedAt(latitude: Double, longitude: Double) =
+        prefs.takeIf { it.getString("place", null) == placeKey(latitude, longitude) }
+
     @JvmOverloads
     fun current(latitude: Double, longitude: Double, manual: Boolean = false): ConditionsText {
-        val key = String.format(Locale.ROOT, "latitude=%.2f&longitude=%.2f", latitude, longitude)
+        val key = placeKey(latitude, longitude)
         if (key != place) {
             cancelFetch()
             place = key
@@ -123,15 +129,20 @@ internal abstract class LocalConditions<T>(
                     retryFactor = (retryFactor * 2).coerceIn(1L, MAX_RETRY_MS / NORMAL_MS)
                 } else {
                     retryFactor = 0
-                    prefs.edit {
-                        save(this, result.first)
-                        putString("place", key)
-                        putLong("observed", result.second)
-                        putLong("fetched", System.currentTimeMillis())
-                    }
+                    cache(key, result)
                 }
                 if (active) changed()
             }
+        }
+    }
+
+    protected fun cache(key: String, result: Pair<T, Long>) {
+        prefs.edit {
+            retain(this, prefs.takeIf { it.getString("place", null) == key })
+            save(this, result.first)
+            putString("place", key)
+            putLong("observed", result.second)
+            putLong("fetched", System.currentTimeMillis())
         }
     }
 

@@ -55,6 +55,9 @@ internal class WeatherLandscape @JvmOverloads constructor(
     private var wallTime = now.toInstant().toEpochMilli()
     private var epoch = wallTime
     private var running = false
+    private var started = false
+    private var lastFrame = start
+    private var elapsed = 0L
     // A Float loses entire 32 ms frames after several days of continuous use.
     private var seconds = 0.0
 
@@ -67,8 +70,8 @@ internal class WeatherLandscape @JvmOverloads constructor(
         anchor = SystemClock.uptimeMillis()
         wallTime = now.toInstant().toEpochMilli()
         epoch = wallTime
-        lake.change(icon, anchor, running)
-        if (!running) lake.settle()
+        if (running) advanceTo(anchor)
+        lake.change(icon, elapsed, started && ValueAnimator.areAnimatorsEnabled())
         invalidateSelf()
     }
 
@@ -87,23 +90,44 @@ internal class WeatherLandscape @JvmOverloads constructor(
         epoch = instant
         seconds = (uptime - start) / 1000.0
         lake.change(icon, uptime, animate)
-        if (animate) lake.advance(uptime) else lake.settle()
+        if (animate) lake.advance(uptime)
         invalidateSelf()
     }
 
     fun animate(active: Boolean) {
-        val enabled = active && ValueAnimator.areAnimatorsEnabled()
-        if (running == enabled) return
-        running = enabled
-        if (running) run() else unscheduleSelf(this)
+        if (!ValueAnimator.areAnimatorsEnabled()) return stop()
+        if (running == active) return
+        running = active
+        if (running) {
+            started = true
+            lastFrame = SystemClock.uptimeMillis()
+            run()
+        } else unscheduleSelf(this)
+    }
+
+    // A dialog pauses the visible blend. A stopped activity can start fresh on return.
+    fun stop() {
+        if (!started) return
+        running = false
+        started = false
+        unscheduleSelf(this)
+        lake.settle()
+        invalidateSelf()
+    }
+
+    private fun advanceTo(uptime: Long) {
+        elapsed += uptime - lastFrame
+        lastFrame = uptime
+        seconds = elapsed / 1000.0
+        lake.advance(elapsed)
     }
 
     override fun run() {
         if (!running) return
+        if (!ValueAnimator.areAnimatorsEnabled()) return stop()
         val now = SystemClock.uptimeMillis()
         epoch = wallTime + (now - anchor)
-        seconds = (now - start) / 1000.0
-        lake.advance(now)
+        advanceTo(now)
         invalidateSelf()
         scheduleSelf(this, now + lake.frameDelay)
     }

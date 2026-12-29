@@ -75,6 +75,33 @@ internal class Weather(
     // 升级后立即补查一次。接口缺值时也写入标记，避免每分钟重复请求。
     override fun needsRefresh(prefs: SharedPreferences) = !prefs.contains("apparent_temperature")
 
+    private data class Sky(val code: Int, val time: Long)
+
+    fun cachedSky(latitude: Double, longitude: Double) = cachedAt(latitude, longitude)
+        ?.let { sky(it, System.currentTimeMillis()) }?.let { weatherCondition(it.code).second }
+
+    // The station may refresh temperature and wind while the model is missing or late.
+    // Hold just the latest usable condition for the artwork, never the reported readings.
+    private fun sky(prefs: SharedPreferences, now: Long): Sky? {
+        val heldTime = prefs.getLong("sky_time", 0L)
+        val held = if (now - heldTime in 0..maxAgeMillis) Sky(prefs.getInt("sky_code", -1), heldTime) else null
+        val station = prefs.getFloat("station_km", Float.NaN).isFinite()
+        val observed = prefs.getLong("observed", 0L)
+        if (!station && now - observed !in 0..maxAgeMillis) return held
+        val model = prefs.getLong("model_time", if (station) 0L else observed)
+        // Older records may lack a model timestamp. Freeze their original receipt time.
+        val time = if (model > 0L) model else prefs.getLong("fetched", 0L)
+        if (now - time !in 0..maxAgeMillis || (held != null && time < held.time)) return held
+        val code = prefs.getInt("code", -1)
+        return if (weatherCondition(code).second != null) Sky(code, time) else held
+    }
+
+    override fun retain(editor: SharedPreferences.Editor, previous: SharedPreferences?) {
+        val held = previous?.let { sky(it, System.currentTimeMillis()) }
+        if (held == null) editor.remove("sky_code").remove("sky_time")
+        else editor.putInt("sky_code", held.code).putLong("sky_time", held.time)
+    }
+
     override fun save(editor: SharedPreferences.Editor, value: Reading) {
         editor.putFloat("temperature", value.temperature)
             .putFloat("wind_mps", value.windMps)
@@ -115,14 +142,10 @@ internal class Weather(
                 add(model.joinToString(" · "))
             }
         }.joinToString("\n")
-        // The station supplies temperature and wind, never the sky condition.
         val now = System.currentTimeMillis()
         val modelFresh = now - modelTime in 0..maxAgeMillis
-        // A record with a condition but no model timestamp can still match the artwork
-        // to the footer for a short time. Never replace a known stale timestamp.
-        val skyFresh = if (modelTime > 0) modelFresh else now - prefs.getLong("fetched", 0L) in 0..maxAgeMillis
         return ConditionsText(headline, details, icon, apparent, wind, uv,
-            skyCurrent = icon != null && skyFresh && (km.isFinite() || now - observed in 0..maxAgeMillis),
+            currentSky = sky(prefs, now)?.let { weatherCondition(it.code).second },
             staleEstimateTime = modelTime.takeIf { it > 0 && !modelFresh })
     }
 }

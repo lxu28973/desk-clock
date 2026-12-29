@@ -67,7 +67,9 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
     }
 
     private val header = LinearLayout(context)
-    private val compactSettings = wide && titleId == R.string.appearance
+    private val compactSettings = wide && (titleId == R.string.appearance ||
+        (titleId == R.string.scenery && context.resources.configuration.screenHeightDp < 350))
+    private val stack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val body = LinearLayout(context).apply {
         setPadding(dp(20), 0, dp(20), dp(if (compactSettings) 10 else 16))
         addView(scroll(first).apply { id = R.id.sheet_scroll }, LayoutParams(0, WRAP_CONTENT, 1f))
@@ -126,8 +128,7 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
                 setOnClickListener { dismiss() }
             }, dp(48), dp(48))
         }
-        setContentView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        setContentView(stack.apply {
             addView(header, MATCH_PARENT, WRAP_CONTENT)
             addView(body, MATCH_PARENT, WRAP_CONTENT)
         })
@@ -145,6 +146,16 @@ internal class ClockSheet(activity: Activity, private val titleId: Int) : Dialog
 
     fun add(view: View, top: Int = 0, height: Int = WRAP_CONTENT) {
         column.addView(view, LayoutParams(MATCH_PARENT, height).apply { topMargin = dp(top) })
+    }
+
+    // Keep Apply within reach on short phones, with just the controls scrolling behind it.
+    fun addAction(view: View) {
+        if (wide) return add(view)
+        body.layoutParams = LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f)
+        body.setPadding(dp(20), 0, dp(20), dp(6))
+        stack.addView(view, LayoutParams(MATCH_PARENT, dp(48)).apply {
+            setMargins(dp(20), 0, dp(20), dp(16))
+        })
     }
 
     fun divider() {

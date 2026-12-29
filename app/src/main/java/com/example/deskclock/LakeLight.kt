@@ -12,7 +12,13 @@ import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
+
+// Fraction of the picture occupied by the near bank on either side of the lake.
+internal fun shoreInset(y: Float, portrait: Boolean) =
+    if (portrait) .057f + .22f * smooth(.68f, .935f, y)
+    else .027f + .17f * smooth(.71f, .935f, y)
 
 /** East is left and west is right. The sky is compressed vertically above the illustrated
  * ridge to leave the time readable. The sun and moon both use this same projection. */
@@ -93,6 +99,23 @@ internal class LakeLight(resources: Resources) {
         return h * (.417f - (.417f - high) * arc)
     }
 
+    // Integrate vertical slices of the disk against the same contour that clips it.
+    // Interpolate between ridge points so small movements never switch a whole slice on.
+    fun exposed(x: Float, y: Float, radius: Float): Float {
+        var visible = 0f
+        var total = 0f
+        for (i in -4..4) {
+            val dx = radius * i / 4.5f
+            val half = sqrt(radius * radius - dx * dx)
+            val at = ((x + dx) / w).coerceIn(0f, 1f) * heights.lastIndex
+            val left = at.toInt().coerceAtMost(heights.lastIndex - 1)
+            val edge = heights[left] + (heights[left + 1] - heights[left]) * (at - left)
+            visible += (h * edge - y + half).coerceIn(0f, 2f * half)
+            total += 2f * half
+        }
+        return visible / total
+    }
+
     fun draw(canvas: Canvas, sky: SkyFrame, lake: LakeScenery, t: Double) {
         val sx = x(sky.sunEast)
         val sy = y(sky.sunAltitude + .83f)
@@ -106,6 +129,10 @@ internal class LakeLight(resources: Resources) {
         val moonlight = smooth(0f, 2.5f, moonHeight) * open *
             smooth(.001f, .065f, sky.moonFraction) * (1f - .73f * sky.daylight)
         val warmth = 1f - smooth(2f, 30f, sky.sunAltitude)
+        val sunRadius = u * (16f + 5f * warmth)
+        val moonRadius = u * (22f + 4f * (1f - smooth(0f, 24f, moonHeight)))
+        val directSun = if (sun > 0f) sun * exposed(sx, sy, sunRadius) else 0f
+        val directMoon = if (moonlight > 0f) moonlight * exposed(mx, my, moonRadius) else 0f
 
         stars(canvas, sky.night * open, t)
         // The lingering horizon light is independent of the visible disk.
@@ -113,29 +140,28 @@ internal class LakeLight(resources: Resources) {
         wash(canvas, rose, sx, .319f * h, .56f * w, .236f * h, sunset * morning * .87f)
         wash(canvas, amber, sx, .35f * h, .50f * w, .225f * h, sunset * (1f - morning) * .92f)
         wash(canvas, gold, sx, .37f * h, .35f * w, .096f * h, sunset * .59f)
-        val diffuse = sun + sky.daylight * (.21f * lake[WeatherIcon.FOG] + .12f * lake[WeatherIcon.CLOUD])
+        val diffuse = .32f * sun + .68f * directSun +
+            sky.daylight * (.21f * lake[WeatherIcon.FOG] + .12f * lake[WeatherIcon.CLOUD])
         wash(canvas, gold, sx, sy, 172f * u, 172f * u, diffuse * (.55f + .26f * warmth))
-        wash(canvas, pearl, sx, sy, 69f * u, 69f * u, sun * .91f)
-        wash(canvas, blue, mx, my, 163f * u, 163f * u, moonlight * (.24f + .69f * sky.moonFraction))
+        wash(canvas, pearl, sx, sy, 69f * u, 69f * u, directSun * .91f)
+        wash(canvas, blue, mx, my, 163f * u, 163f * u, directMoon * (.24f + .69f * sky.moonFraction))
 
         if (sun > 0f || moonlight > 0f) {
             canvas.withClip(ridge) {
                 if (sun > 0f) {
-                    val radius = u * (16f + 5f * warmth)
                     ink.color = ColorUtils.blendARGB(0xfffff9e5.toInt(), 0xffffdf89.toInt(), warmth)
                     ink.alpha = (255 * sun).toInt()
-                    drawCircle(sx, sy, radius, ink)
+                    drawCircle(sx, sy, sunRadius, ink)
                     ink.color = 0xfffff9e6.toInt()
                     ink.alpha = (186 * sun).toInt()
-                    drawCircle(sx, sy, radius * .93f, ink)
+                    drawCircle(sx, sy, sunRadius * .93f, ink)
                 }
                 if (moonlight > 0f) {
-                    val radius = u * (22f + 4f * (1f - smooth(0f, 24f, moonHeight)))
-                    val box = radius * 1.4f
+                    val box = moonRadius * 1.4f
                     val save = saveLayerAlpha(mx - box, my - box, mx + box, my + box, (255 * moonlight).toInt())
                     translate(mx, my)
                     rotate(sky.moonTilt)
-                    scale(radius / 48f, radius / 48f)
+                    scale(moonRadius / 48f, moonRadius / 48f)
                     moon.illuminate(sky.moonFraction)
                     moon.drawInSky(canvas, 48f, 1f - sky.daylight)
                     restoreToCount(save)
@@ -144,10 +170,12 @@ internal class LakeLight(resources: Resources) {
         }
         haze(canvas, lake[WeatherIcon.FOG], sky.daylight, t)
 
-        // Dawn and dusk reach the water a little before and after the direct reflection.
-        water(canvas, sx, t, sun * .79f + .21f * sunset, gold,
+        // A broad band of reflected sky lingers after the last sharp glints disappear.
+        wash(canvas, rose, sx, .71f * h, .32f * w, .095f * h, sunset * morning * .19f)
+        wash(canvas, amber, sx, .71f * h, .32f * w, .095f * h, sunset * (1f - morning) * .21f)
+        water(canvas, sx, t, directSun * (.79f + .21f * warmth), gold,
             ColorUtils.blendARGB(0xfffff2bf.toInt(), 0xffffb751.toInt(), warmth))
-        water(canvas, mx, t, moonlight * sky.moonFraction, blue, 0xffc2e6ff.toInt())
+        water(canvas, mx, t, directMoon * sky.moonFraction, blue, 0xffc2e6ff.toInt())
         val cabin = w * if (portrait) .086f else .070f
         wash(canvas, amber, cabin, .644f * h, 38f * u, 16f * u, .28f * (1f - sky.daylight))
         water(canvas, cabin, t, .84f - .48f * sky.daylight, amber, 0xffffb966.toInt(), true)
@@ -183,11 +211,10 @@ internal class LakeLight(resources: Resources) {
             val offset = ripples[i + 2] + ripples[i + 3] - 1f
             val x = center + w * (spread * offset + .004f * sin(phase * .58).toFloat())
             val y = .654f + span * depth + .002f * cos(phase * .86).toFloat()
-            // Keep highlights on the lake, inside the near banks.
-            val shore = smooth(.71f, .91f, y) * if (portrait) .27f else .18f
-            if (x < w * shore || x > w * (1f - shore)) continue
             val length = (1f + 10f * depth) * u * (.24f + pulse) * if (cabin) .42f else 1f
-            val opacity = (32 * pulse * (1f - offset * offset) * (1f - .62f * depth) + .5f).toInt()
+            val margin = (minOf(x, w - x) - length) / w - shoreInset(y, portrait)
+            val fade = smooth(0f, .018f, margin)
+            val opacity = (32 * fade * pulse * (1f - offset * offset) * (1f - .62f * depth) + .5f).toInt()
             if (opacity < 1) continue
             val group = (depth * 3).toInt() * 32 + opacity - 1
             val points = surfaceLines[group]
@@ -215,13 +242,14 @@ internal class LakeLight(resources: Resources) {
     private fun meteor(canvas: Canvas, visibility: Float, seconds: Double) {
         val time = seconds + 57.0
         val progress = (time % 79.0 / 1.65).toFloat()
-        if (progress !in 0f..1f || visibility < .25f) return
+        if (progress !in 0f..1f) return
         val seed = ((time / 79).toInt() % 120) * 4
         val direction = if (ripples[seed] < .5f) 1 else -1
         val from = .25f + .50f * ripples[seed + 1]
         val x = w * from + direction * 172f * u * progress
         val y = h * (.10f + ripples[seed + 2] * .052f) + 73f * u * progress
-        val glow = visibility * smooth(0f, .24f, progress) * (1f - smooth(.55f, 1f, progress))
+        val glow = visibility * smooth(0f, .25f, visibility) *
+            smooth(0f, .24f, progress) * (1f - smooth(.55f, 1f, progress))
         ink.color = 0xffe3f1ff.toInt()
         ink.alpha = (205f * glow).toInt()
         canvas.drawCircle(x, y, u * 1.45f, ink)

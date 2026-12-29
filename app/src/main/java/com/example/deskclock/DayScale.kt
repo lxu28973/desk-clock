@@ -14,6 +14,7 @@ import org.shredzone.commons.suncalc.SunTimes
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.math.ceil
 
 /** A miniature daylight map. Equal intervals represent elapsed time, even on 23- and 25-hour days. */
 internal class DayScale(
@@ -25,6 +26,8 @@ internal class DayScale(
     val sunset = sun.set?.toInstant()?.toEpochMilli()?.takeIf { it in start until end }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ticks = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val hours = (end - start) / 3_600_000f
+    private val lastTick = ceil(hours).toInt()
     private val colors = IntArray(49) { step ->
         val time = Instant.ofEpochMilli(start + (end - start) * step / 48).atZone(ZoneOffset.UTC)
         val altitude = SunPosition.compute().on(time).at(latitude, longitude).execute().trueAltitude.toFloat()
@@ -44,10 +47,12 @@ internal class DayScale(
         canvas.drawRoundRect(bounds.left.toFloat(), y - radius, bounds.right.toFloat(), y + radius,
             radius, radius, track)
         ticks.strokeWidth = density
-        for (i in 0..24) {
-            val x = bounds.left + i * bounds.width() / 24f
-            ticks.color = if (i % 6 == 0) 0xffaa9c84.toInt() else 0xff575657.toInt()
-            canvas.drawLine(x, y + density * 6, x, y + density * (if (i % 6 == 0) 11 else 8), ticks)
+        for (i in 0..lastTick) {
+            // Finish at local midnight, including zones with a half-hour DST change.
+            val x = bounds.left + (i / hours).coerceAtMost(1f) * bounds.width()
+            val major = i % 6 == 0 || i == lastTick
+            ticks.color = if (major) 0xffaa9c84.toInt() else 0xff575657.toInt()
+            canvas.drawLine(x, y + density * 6, x, y + density * (if (major) 11 else 8), ticks)
         }
         sunrise?.let { mark(canvas, it, y) }
         sunset?.let { mark(canvas, it, y) }

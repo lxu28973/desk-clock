@@ -29,11 +29,11 @@ public class WeatherBarTest {
         String apparent = app.getString(R.string.feels_like, -7);
         String headline = app.getString(R.string.short_cached, "-2°C  " + apparent);
         return new ConditionsText(headline, observation, WeatherIcon.CLEAR, apparent,
-            app.getString(R.string.weather_wind, 3.5), app.getString(R.string.short_uv, 0.0), false, null);
+            app.getString(R.string.weather_wind, 3.5), app.getString(R.string.short_uv, 0.0), null, null);
     }
 
     private ConditionsText air(String text) {
-        return new ConditionsText(text, text, null, null, null, null, false, null);
+        return new ConditionsText(text, text, null, null, null, null, null, null);
     }
 
     private int colorAt(String part) {

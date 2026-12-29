@@ -117,8 +117,10 @@ internal class Precipitation {
         for (i in 0 until count step 6) {
             val p = drops[i]
             val age = wrap(t * p.speed + p.phase, 1f)
-            val x = w * (.12f + p.x * .76f)
-            val y = h * (.676f + p.depth * .20f)
+            val level = .676f + p.depth * .20f
+            val inset = maxOf(.12f, shoreInset(level, h > w) + .055f)
+            val x = w * (inset + p.x * (1f - 2f * inset))
+            val y = h * level
             val rx = u * (7f + 18f * p.depth) * (.1f + age)
             val ry = rx * (.10f + .11f * p.depth)
             ink.alpha = (94f * light * (1f - age) * (.52f + p.depth * .48f)).toInt()

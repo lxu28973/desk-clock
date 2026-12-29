@@ -258,6 +258,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         started = false
+        lake?.stop()
         handler.removeCallbacks(ticker)
         unregisterReceiver(timeChangedReceiver)
         if (!isChangingConfigurations && locationRequest != null) locating = null
@@ -316,6 +317,7 @@ class MainActivity : Activity() {
             lastMinute = minute
             val now = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
             localMinute = now
+            studio?.refreshTime(now)
             val is24h = DateFormat.is24HourFormat(this)
             if (is24h != use24h) {
                 use24h = is24h
@@ -370,14 +372,19 @@ class MainActivity : Activity() {
         val onlyTime = options.minimal && locating == null
         sky.isVisible = !onlyTime
         skyMap.isVisible = !onlyTime && lat != null && lon != null
-        if (onlyTime || locating != null || lat == null || lon == null) clearLandscape()
+        if (!options.showLandscape || lat == null || lon == null) clearLandscape()
         if (onlyTime) {
             skyLocation = null
             return
         }
         skyLocation = null
         if (locating != null) {
-            if (lat != null && lon != null) skyMap.update(now, lat, lon)
+            if (lat != null && lon != null) {
+                skyMap.update(now, lat, lon)
+                // Rotation can recreate the clock while a fix is pending. Use the saved
+                // location without requesting another report for the old coordinates.
+                if (options.showLandscape) showLandscape(lat, lon, now, weather.cachedSky(lat, lon))
+            }
             weatherBar.message(if (locating == LocationMode.SATELLITE) R.string.locating_satellite else R.string.locating)
             return
         }
@@ -420,11 +427,11 @@ class MainActivity : Activity() {
         val landscape = !split && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         weatherBar.show(forecast, air, skyMap.isDaylight, landscape, options.powerSaving)
         studio?.updateObserved(forecast.currentSky)
-        if (!options.showLandscape) {
-            clearLandscape()
-            return
-        }
-        val icon = sceneIcon(options.scenery, forecast.currentSky)
+        if (options.showLandscape) showLandscape(lat, lon, now, forecast.currentSky)
+    }
+
+    private fun showLandscape(lat: Double, lon: Double, now: ZonedDateTime, observed: WeatherIcon?) {
+        val icon = sceneIcon(options.scenery, observed)
         if (lake == null) {
             lake = WeatherLandscape(resources, icon, now, lat, lon)
             root.background = lake
